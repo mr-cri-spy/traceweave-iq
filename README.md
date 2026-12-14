@@ -1,27 +1,27 @@
 # AgenTrellis IQ
 
-**A vendor-neutral operational record for AI-agent work across independent runtimes.**
+**An evidence-first work ledger for AI agents.** AgenTrellis records task identity, agent handoffs, tool outcomes, artifacts, approvals and verified completion across independent AI systems.
 
-AgenTrellis connects task identity, agent handoffs, tool activity, artifacts, approvals and outcome evidence in one portable, self-hostable event history.
+> Status: early MVP / developer preview. Not production-certified. Security review, live PostgreSQL validation, load tests and native connector conformance remain before sensitive production use.
 
-> **Status:** early MVP / developer preview. Not production-certified. Native runtime connectors and several enterprise security controls remain on the roadmap.
+## Why this exists
 
-## Why it exists
-
-Agent teams increasingly span multiple runtimes, models, tools and vendors. Their execution records are fragmented across provider dashboards, logs and workflow systems. AgenTrellis explores a neutral layer for correlating that work without replacing the systems that execute it.
+Agent teams span runtimes, models, tools and vendors. Their execution records are fragmented across provider dashboards, logs and workflow systems. AgenTrellis explores a neutral, self-hostable operational record connecting task identity, agent handoffs, tool activity, artifacts, approvals and outcome evidence.
 
 AgenTrellis is not an agent runtime, orchestrator, model gateway or generic prompt-observability dashboard. It complements MCP, A2A and OpenTelemetry by receiving normalized lifecycle events. Its differentiation hypothesis is a durable cross-runtime task record with explicit evidence and a separate verification authority. That hypothesis still needs customer validation.
 
-## MVP capabilities
+## Current MVP capabilities
 
-- Tenant-scoped bearer-token authentication
-- Append-only, ordered task event history
-- Per-task SHA-256 hash chain and integrity verification
-- Versioned event envelopes and typed evidence references
-- Separate verifier credentials for independently verified outcomes
-- Idempotent event ingestion
-- SQLite development and PostgreSQL deployment configuration
-- FastAPI service, Python SDK, Docker Compose, Alembic scaffold and automated tests
+- Tenant-scoped bearer-token authentication and task isolation.
+- Append-only task event history with per-task SHA-256 hash chaining.
+- Versioned event envelopes and typed evidence references.
+- Idempotency keys and terminal task-state enforcement.
+- Separate verifier credentials; verified outcomes require evidence.
+- Integrity verification endpoint.
+- OTLP/HTTP JSON trace ingestion at `POST /v1/traces`, with tenant checks and atomic batch commits.
+- Optional MCP stdio server for task creation, event append, task/event reads and hash-chain checks. MCP credentials cannot verify outcomes.
+- SQLite development, PostgreSQL configuration, Docker Compose and Alembic migration scaffold.
+- Standard-library Python SDK and automated tests.
 
 ## Quickstart
 
@@ -38,29 +38,51 @@ uvicorn agentrellis.main:app --reload
 
 Open http://localhost:8000/docs.
 
+## OTLP ingestion
+
+Send OTLP/HTTP JSON trace payloads to `POST /v1/traces` using a normal tenant API key. Spans must carry `agentrellis.task.id` and `agentrellis.event.type` attributes. Unmarked spans are ignored. The endpoint is not a protobuf/gRPC receiver. See [integration guidance](docs/integrations.md).
+
+## MCP server
+
+Install the optional extra with `pip install 'agentrellis-iq[mcp]'`, set `AGENTRELLIS_URL` and `AGENTRELLIS_API_KEY`, then run `agentrellis-mcp`. Configure your MCP host to launch it over stdio. Store credentials in a secret manager; do not commit them. See [integration guidance](docs/integrations.md).
+
 ## Event vocabulary
 
 `task.created`, `agent.started`, `agent.handoff`, `tool.started`, `tool.succeeded`, `tool.failed`, `artifact.created`, `approval.requested`, `approval.granted`, `outcome.reported`, `outcome.verified`, `task.failed`, `task.cancelled`.
 
-An agent reporting success is not equivalent to a verified outcome. Only a separately configured verifier credential can append `outcome.verified`; verifier credentials cannot create tasks, read tenant data or append ordinary agent events.
+An agent reporting success is not equivalent to a verified outcome. Only a token configured in `AGENTRELLIS_VERIFIER_KEYS` can emit `outcome.verified`. Verifier keys are restricted to that event type and cannot create tasks or read tenant data.
+
+## API surface
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health/live` | Liveness |
+| GET | `/health/ready` | Database readiness |
+| POST | `/v1/tasks` | Create task |
+| GET | `/v1/tasks` | List tenant tasks |
+| GET | `/v1/tasks/{id}` | Read task |
+| POST | `/v1/tasks/{id}/events` | Append event |
+| GET | `/v1/tasks/{id}/events` | Read ordered history |
+| GET | `/v1/tasks/{id}/integrity` | Verify hash chain |
+| POST | `/v1/traces` | Ingest OTLP/HTTP JSON |
 
 ## Roadmap
 
-- [x] Tenant-scoped task ledger
-- [x] Append-only events and hash-chain verification
-- [x] Idempotent event ingestion
-- [x] Typed evidence references and verifier credential separation
-- [ ] OpenTelemetry OTLP ingestion adapter
-- [ ] MCP server for task history and event ingestion
-- [ ] A2A task adapter
-- [ ] OpenClaw and Hermes example adapters
-- [ ] OIDC/enterprise identity, key rotation and rate limiting
-- [ ] Signed event envelopes and external immutable anchoring
-- [ ] PostgreSQL live validation, load/chaos testing and independent security review
+- [x] Tenant-scoped task ledger, append-only events, hash-chain verification and idempotency.
+- [x] Evidence references and least-privilege verifier credentials.
+- [x] OTLP/HTTP JSON ingestion endpoint.
+- [x] Optional MCP server.
+- [ ] A2A task adapter and native OpenClaw/Hermes examples.
+- [ ] OIDC/enterprise identity, signed event envelopes and key rotation.
+- [ ] Rate limiting, quotas, audit export and external immutable anchoring.
+- [ ] Live PostgreSQL, Docker, load, chaos and independent security validation.
+- [ ] Operational dashboard and end-to-end demo.
 
-## Production boundary
+## Security and production boundary
 
-This is an early developer preview, not a production-certified governance or compliance product. PostgreSQL and Docker deployment still require live environment validation. Do not use it as the sole audit control for sensitive production workloads.
+Use high-entropy credentials, TLS, secret management and PostgreSQL for multi-worker deployments. Do not put prompts, secrets, access tokens or raw PII in event payloads. Bearer-token mapping is bootstrap authentication, not enterprise IAM. Hash chaining detects modifications when checked but does not stop a privileged database operator from rewriting the full chain; stronger guarantees require externally anchored signed chain heads.
+
+This is an early developer preview, not a production-certified governance or compliance product. PostgreSQL and Docker deployment have not yet been live-validated. Do not use it as the sole audit control for sensitive workloads.
 
 ## License
 
