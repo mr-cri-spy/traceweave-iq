@@ -1,32 +1,67 @@
-# TraceWeave IQ
+# AgenTrellis IQ
 
-Evidence-first operational ledger for AI-agent work across independent runtimes.
+**A vendor-neutral operational record for AI-agent work across independent runtimes.**
 
-**Status:** early MVP / developer preview. Not production-certified. See the complete source archive committed as `traceweave-iq-source.zip` in this repository.
+AgenTrellis connects task identity, agent handoffs, tool activity, artifacts, approvals and outcome evidence in one portable, self-hostable event history.
 
-## What it is
+> **Status:** early MVP / developer preview. Not production-certified. Native runtime connectors and several enterprise security controls remain on the roadmap.
 
-A self-hostable, tenant-scoped record of task identity, agent handoffs, tool outcomes, artifacts, approvals, evidence references and independently verified completion. It complements agent runtimes and protocols rather than replacing them.
+## Why it exists
 
-## Current MVP
+Agent teams increasingly span multiple runtimes, models, tools and vendors. Their execution records are fragmented across provider dashboards, logs and workflow systems. AgenTrellis explores a neutral layer for correlating that work without replacing the systems that execute it.
+
+AgenTrellis is not an agent runtime, orchestrator, model gateway or generic prompt-observability dashboard. It complements MCP, A2A and OpenTelemetry by receiving normalized lifecycle events. Its differentiation hypothesis is a durable cross-runtime task record with explicit evidence and a separate verification authority. That hypothesis still needs customer validation.
+
+## MVP capabilities
 
 - Tenant-scoped bearer-token authentication
 - Append-only, ordered task event history
-- SHA-256 per-task hash chain and integrity verification
-- Versioned event envelope and typed evidence references
-- Separate verifier credentials for verified outcomes
+- Per-task SHA-256 hash chain and integrity verification
+- Versioned event envelopes and typed evidence references
+- Separate verifier credentials for independently verified outcomes
 - Idempotent event ingestion
 - SQLite development and PostgreSQL deployment configuration
-- FastAPI service, Python SDK, Docker Compose, Alembic scaffold and tests
+- FastAPI service, Python SDK, Docker Compose, Alembic scaffold and automated tests
 
-## Source
+## Quickstart
 
-Download `traceweave-iq-source.zip` from this repository and follow the included README for setup and development.
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
+export AGENTRELLIS_API_KEYS='{"local-dev-change-me":"demo-tenant"}'
+export AGENTRELLIS_VERIFIER_KEYS='{"local-verifier-change-me":"demo-tenant"}'
+export DATABASE_URL='sqlite:///./agentrellis.db'
+alembic upgrade head
+uvicorn agentrellis.main:app --reload
+```
 
-## Important limitations
+Open http://localhost:8000/docs.
 
-This is not yet production-certified. PostgreSQL live validation, OIDC, key rotation, rate limiting, external immutable anchoring, load/chaos testing, security review and native runtime integrations remain outstanding. Do not use it as the sole audit control for sensitive production workloads.
+## Event vocabulary
+
+`task.created`, `agent.started`, `agent.handoff`, `tool.started`, `tool.succeeded`, `tool.failed`, `artifact.created`, `approval.requested`, `approval.granted`, `outcome.reported`, `outcome.verified`, `task.failed`, `task.cancelled`.
+
+An agent reporting success is not equivalent to a verified outcome. Only a separately configured verifier credential can append `outcome.verified`; verifier credentials cannot create tasks, read tenant data or append ordinary agent events.
+
+## Roadmap
+
+- [x] Tenant-scoped task ledger
+- [x] Append-only events and hash-chain verification
+- [x] Idempotent event ingestion
+- [x] Typed evidence references and verifier credential separation
+- [ ] OpenTelemetry OTLP ingestion adapter
+- [ ] MCP server for task history and event ingestion
+- [ ] A2A task adapter
+- [ ] OpenClaw and Hermes example adapters
+- [ ] OIDC/enterprise identity, key rotation and rate limiting
+- [ ] Signed event envelopes and external immutable anchoring
+- [ ] PostgreSQL live validation, load/chaos testing and independent security review
+
+## Production boundary
+
+This is an early developer preview, not a production-certified governance or compliance product. PostgreSQL and Docker deployment still require live environment validation. Do not use it as the sole audit control for sensitive production workloads.
 
 ## License
 
-Apache-2.0. See `LICENSE` in the source archive.
+Apache-2.0. See [LICENSE](LICENSE).
