@@ -111,6 +111,27 @@ def test_terminal_task_rejects_new_events(client):
     assert rejected.status_code == 409
 
 
+def test_idempotency_replay_without_occurred_at_uses_original_event(client):
+    task = client.post("/v1/tasks", headers=auth(), json={"title": "stable retry"}).json()
+    request = {
+        "event_type": "agent.handoff",
+        "actor_type": "agent",
+        "actor_id": "agent-a",
+        "payload": {"to": "agent-b"},
+        "idempotency_key": "stable-retry-key",
+    }
+    first = client.post(f"/v1/tasks/{task['id']}/events", headers=auth(), json=request)
+    replay = client.post(f"/v1/tasks/{task['id']}/events", headers=auth(), json=request)
+
+    assert first.status_code == 200
+    assert replay.status_code == 200
+    assert replay.json()["id"] == first.json()["id"]
+    assert replay.json()["sequence"] == first.json()["sequence"]
+    events = client.get(f"/v1/tasks/{task['id']}/events", headers=auth()).json()
+    assert len(events) == 2  # task.created plus exactly one handoff
+    assert client.get(f"/v1/tasks/{task['id']}/integrity", headers=auth()).json()["valid"] is True
+
+
 def test_idempotency_key_rejects_changed_payload(client):
     task = client.post("/v1/tasks", headers=auth(), json={"title": "idempotency"}).json()
     first = client.post(
