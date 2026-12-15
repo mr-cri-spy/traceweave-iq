@@ -20,26 +20,52 @@ _ALLOWED_TYPES = {
 
 def _any_value(value: dict[str, Any]) -> Any:
     """Decode the common OTLP AnyValue JSON representations."""
+    if not isinstance(value, dict):
+        raise ValueError("OTLP attribute values must be objects")
     for key in ("stringValue", "boolValue", "intValue", "doubleValue"):
         if key in value:
             raw = value[key]
             if key == "intValue":
-                return int(raw)
+                try:
+                    return int(raw)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError("OTLP intValue must contain an integer") from exc
             if key == "doubleValue":
-                return float(raw)
+                try:
+                    return float(raw)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError("OTLP doubleValue must contain a number") from exc
             return raw
     if "arrayValue" in value:
-        return [_any_value(item.get("value", {})) for item in value["arrayValue"].get("values", [])]
+        array_value = value["arrayValue"]
+        if not isinstance(array_value, dict):
+            raise ValueError("OTLP arrayValue must be an object")
+        values = array_value.get("values", [])
+        if not isinstance(values, list):
+            raise ValueError("OTLP arrayValue.values must be an array")
+        result = []
+        for item in values:
+            if not isinstance(item, dict):
+                raise ValueError("OTLP arrayValue entries must be objects")
+            result.append(_any_value(item.get("value", {})))
+        return result
     if "kvlistValue" in value:
-        return _attributes(value["kvlistValue"].get("values", []))
+        kvlist_value = value["kvlistValue"]
+        if not isinstance(kvlist_value, dict):
+            raise ValueError("OTLP kvlistValue must be an object")
+        return _attributes(kvlist_value.get("values", []))
     if "bytesValue" in value:
         return value["bytesValue"]
     return None
 
 
 def _attributes(items: list[dict[str, Any]]) -> dict[str, Any]:
+    if not isinstance(items, list):
+        raise ValueError("OTLP attributes must be an array")
     result: dict[str, Any] = {}
     for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("OTLP attribute entries must be objects")
         key = item.get("key")
         if isinstance(key, str) and "value" in item:
             result[key] = _any_value(item["value"])
@@ -75,11 +101,20 @@ def translate_otlp_traces(document: dict[str, Any], *, max_spans: int = 500) -> 
     for resource_group in resource_spans:
         if not isinstance(resource_group, dict):
             raise ValueError("resourceSpans entries must be objects")
-        resource = _attributes(resource_group.get("resource", {}).get("attributes", []))
-        for scope_group in resource_group.get("scopeSpans", []):
+        resource_data = resource_group.get("resource", {})
+        if not isinstance(resource_data, dict):
+            raise ValueError("resource must be an object")
+        resource = _attributes(resource_data.get("attributes", []))
+        scope_groups = resource_group.get("scopeSpans", [])
+        if not isinstance(scope_groups, list):
+            raise ValueError("scopeSpans must be an array")
+        for scope_group in scope_groups:
             if not isinstance(scope_group, dict):
                 raise ValueError("scopeSpans entries must be objects")
-            for span in scope_group.get("spans", []):
+            spans = scope_group.get("spans", [])
+            if not isinstance(spans, list):
+                raise ValueError("spans must be an array")
+            for span in spans:
                 seen += 1
                 if seen > max_spans:
                     raise ValueError(f"OTLP batch exceeds {max_spans} spans")
