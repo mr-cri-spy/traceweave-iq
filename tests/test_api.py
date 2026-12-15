@@ -475,3 +475,93 @@ def test_context_capsule_payloads_are_explicit_opt_in_and_verified_is_separate()
     assert capsule["outcome"]["status"] == "verified"
     assert capsule["timeline"][0]["payload"] == {"check": "passed"}
     assert capsule["handling"]["payloads_included"] is True
+
+
+def test_tenant_isolation_covers_task_lists_events_integrity_and_event_writes(client):
+    # Tenant B must not discover, inspect, append to, or verify Tenant A's task.
+    task = client.post(
+        "/v1/tasks", headers=auth("test-token"), json={"title": "tenant-a secret"}
+    ).json()
+    task_id = task["id"]
+
+    tenant_b_tasks = client.get("/v1/tasks", headers=auth("other-token"))
+    assert tenant_b_tasks.status_code == 200
+    assert all(item["id"] != task_id for item in tenant_b_tasks.json())
+
+    assert client.get(f"/v1/tasks/{task_id}", headers=auth("other-token")).status_code == 404
+    assert client.get(
+        f"/v1/tasks/{task_id}/events", headers=auth("other-token")
+    ).status_code == 404
+    assert client.get(
+        f"/v1/tasks/{task_id}/integrity", headers=auth("other-token")
+    ).status_code == 404
+
+    denied_write = client.post(
+        f"/v1/tasks/{task_id}/events",
+        headers=auth("other-token"),
+        json={
+            "event_type": "agent.started",
+            "actor_type": "agent",
+            "actor_id": "tenant-b-agent",
+            "payload": {"attempt": "cross-tenant"},
+        },
+    )
+    assert denied_write.status_code == 404
+
+    # The failed cross-tenant write must not alter the owner's event history.
+    owner_events = client.get(
+        f"/v1/tasks/{task_id}/events", headers=auth("test-token")
+    )
+    assert owner_events.status_code == 200
+    assert len(owner_events.json()) == 1
+    assert owner_events.json()[0]["event_type"] == "task.created"
+
+
+def test_idempotency_keys_are_scoped_to_the_authenticated_tenant(client):
+    task_a = client.post(
+        "/v1/tasks", headers=auth("test-token"), json={"title": "tenant-a"}
+    ).json()
+    task_b = client.post(
+        "/v1/tasks", headers=auth("other-token"), json={"title": "tenant-b"}
+    ).json()
+
+    event_a = client.post(
+        f"/v1/tasks/{task_a['id']}/events",
+        headers=auth("test-token"),
+        json={
+            "event_type": "agent.handoff",
+            "actor_type": "agent",
+            "actor_id": "agent-a",
+            "payload": {"to": "worker-a"},
+            "idempotency_key": "same-tenant-local-key",
+        },
+    )
+    event_b = client.post(
+        f"/v1/tasks/{task_b['id']}/events",
+        headers=auth("other-token"),
+        json={
+            "event_type": "agent.handoff",
+            "actor_type": "agent",
+            "actor_id": "agent-b",
+            "payload": {"to": "worker-b"},
+            "idempotency_key": "same-tenant-local-key",
+        },
+    )
+
+    assert event_a.status_code == 200
+    assert event_b.status_code == 200
+    assert event_a.json()["id"] != event_b.json()["id"]
+
+    replay_b = client.post(
+        f"/v1/tasks/{task_b['id']}/events",
+        headers=auth("other-token"),
+        json={
+            "event_type": "agent.handoff",
+            "actor_type": "agent",
+            "actor_id": "agent-b",
+            "payload": {"to": "worker-b"},
+            "idempotency_key": "same-tenant-local-key",
+        },
+    )
+    assert replay_b.status_code == 200
+    assert replay_b.json()["id"] == event_b.json()["id"]
