@@ -6,6 +6,8 @@ AgenTrellis records task identity, agent handoffs, tool outcomes, artifacts, app
 
 > **Status:** early MVP / developer preview. Not production-certified. Native protocol coverage, enterprise identity, security review and live production validation remain outstanding.
 
+> **Repository publication note:** the complete source tree has not yet been committed to this GitHub repository. This README documents the current local developer-preview implementation; the quickstart becomes runnable from a clone after source publication.
+
 ## Why it exists
 
 Agent teams span runtimes, models, tools and vendors. Their execution records are fragmented across provider dashboards, logs and workflow systems. AgenTrellis explores a neutral operational record without replacing the systems that execute work.
