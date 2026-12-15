@@ -127,7 +127,7 @@ def translate_otlp_traces(document: dict[str, Any], *, max_spans: int = 500) -> 
                     continue
                 if not isinstance(task_id, str) or not task_id or len(task_id) > 200:
                     raise ValueError("agentrellis.task.id must be a non-empty string up to 200 chars")
-                if event_type not in _ALLOWED_TYPES:
+                if not isinstance(event_type, str) or event_type not in _ALLOWED_TYPES:
                     raise ValueError(f"Unsupported AgenTrellis event type: {event_type}")
                 actor_type = attrs.get("agentrellis.actor.type", "agent")
                 actor_id = attrs.get("agentrellis.actor.id") or span.get("name") or "unknown"
