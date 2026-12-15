@@ -66,6 +66,15 @@ def get_task(db: Session, tenant_id: str, task_id: str) -> Task | None:
 
 
 def append_event(db: Session, tenant_id: str, task: Task, data: EventCreate) -> tuple[TaskEvent, bool]:
+    # Serialize writers for this task on databases that support row locks.
+    # This keeps sequence allocation and previous-hash selection in one order.
+    locked_task = db.scalar(
+        select(Task).where(Task.id == task.id, Task.tenant_id == tenant_id).with_for_update()
+    )
+    if locked_task is None:
+        raise ValueError("Task not found")
+
+    task = locked_task
     fingerprint = _idempotency_fingerprint(data)
     if data.idempotency_key:
         existing = db.scalar(select(TaskEvent).where(
