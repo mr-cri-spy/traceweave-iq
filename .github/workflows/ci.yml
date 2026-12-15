@@ -34,3 +34,13 @@ jobs:
         run: ruff check . --select E4,E7,E9,F
       - name: Build wheel
         run: python -m build --wheel
+      - name: Smoke-test built wheel in a clean environment
+        env:
+          AGENTRELLIS_API_KEYS: '{"smoke-test-key":"smoke-test-tenant"}'
+          AGENTRELLIS_VERIFIER_KEYS: '{"smoke-test-verifier":"smoke-test-tenant"}'
+          DATABASE_URL: 'sqlite:///./smoke-test.db'
+        run: |
+          python -m venv .wheel-venv
+          .wheel-venv/bin/python -m pip install --upgrade pip
+          .wheel-venv/bin/python -m pip install dist/*.whl
+          .wheel-venv/bin/python -c "from fastapi.testclient import TestClient; from agentrellis.main import app; client = TestClient(app); response = client.get('/health/live'); assert response.status_code == 200, response.text; assert response.json()['service'] == 'agentrellis-iq'; print(response.json())"
