@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 import json
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -73,10 +73,10 @@ class EventCreate(StrictModel):
     @field_validator("occurred_at")
     @classmethod
     def normalize_datetime(cls, value):
-        if value is None:
-            return datetime.now(timezone.utc)
-        if value.tzinfo is None:
+        if value is not None and value.tzinfo is None:
             raise ValueError("occurred_at must include a timezone")
+        # Preserve omission so retries fingerprint the same client request.
+        # The service assigns server time only when it creates the first event.
         return value
 
 
