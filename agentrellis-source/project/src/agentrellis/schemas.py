@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from typing import Any, Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class TaskCreate(StrictModel):
+    title: str = Field(min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=10000)
+
+
+class TaskRead(StrictModel):
+    id: str
+    title: str
+    description: str | None
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class EvidenceRef(StrictModel):
+    source_uri: str = Field(min_length=1, max_length=2048)
+    sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    media_type: str | None = Field(default=None, max_length=200)
+    claim: str = Field(min_length=1, max_length=2000)
+    collected_at: datetime | None = None
+
+    @field_validator("collected_at")
+    @classmethod
+    def evidence_timestamp_must_be_aware(cls, value):
+        if value is not None and value.tzinfo is None:
+            raise ValueError("collected_at must include a timezone")
+        return value
+
+
+class EventCreate(StrictModel):
+    schema_version: Literal["v1"] = "v1"
+    event_type: Literal[
+        "task.created", "agent.started", "agent.handoff", "tool.started", "tool.succeeded",
+        "tool.failed", "artifact.created", "approval.requested", "approval.granted",
+        "outcome.reported", "outcome.verified", "task.failed", "task.cancelled",
+    ]
+    actor_type: Literal["user", "agent", "tool", "system"]
+    actor_id: str = Field(min_length=1, max_length=200)
+    occurred_at: datetime | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+    evidence: list[EvidenceRef] = Field(default_factory=list, max_length=50)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("payload")
+    @classmethod
+    def validate_payload(cls, value):
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must contain JSON-compatible values only") from exc
+        if len(encoded.encode("utf-8")) > 65536:
+            raise ValueError("payload must be 64 KiB or smaller")
+        return value
+
+    @model_validator(mode="after")
+    def require_evidence_for_verification(self):
+        if self.event_type == "outcome.verified" and not self.evidence:
+            raise ValueError("outcome.verified requires at least one evidence reference")
+        return self
+
+    @field_validator("occurred_at")
+    @classmethod
+    def normalize_datetime(cls, value):
+        if value is None:
+            return datetime.now(timezone.utc)
+        if value.tzinfo is None:
+            raise ValueError("occurred_at must include a timezone")
+        return value
+
+
+class EventRead(StrictModel):
+    schema_version: str
+    id: str
+    task_id: str
+    sequence: int
+    event_type: str
+    actor_type: str
+    actor_id: str
+    occurred_at: datetime
+    payload: dict[str, Any]
+    evidence: list[EvidenceRef]
+    previous_hash: str
+    event_hash: str
+
+
+class IntegrityRead(StrictModel):
+    task_id: str
+    valid: bool
+    event_count: int
+    checked_through_sequence: int
+    first_invalid_sequence: int | None = None
+    message: str

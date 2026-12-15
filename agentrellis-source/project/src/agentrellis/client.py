@@ -1,0 +1,76 @@
+"""Small standard-library client for AgenTrellis IQ."""
+from __future__ import annotations
+
+import json
+import uuid
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+class AgenTrellisError(RuntimeError):
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(f"AgenTrellis API returned {status_code}: {detail}")
+        self.status_code = status_code
+        self.detail = detail
+
+
+class AgenTrellisClient:
+    """Minimal API client. Keep verifier credentials separate from agent credentials."""
+
+    def __init__(self, base_url: str, api_key: str, timeout: float = 10.0):
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def _request(self, method: str, path: str, body: dict | None = None) -> dict | list:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        request = Request(
+            self.base_url + path,
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise AgenTrellisError(exc.code, detail) from exc
+        except URLError as exc:
+            raise AgenTrellisError(503, str(exc.reason)) from exc
+
+    def create_task(self, title: str, description: str | None = None) -> dict:
+        return self._request("POST", "/v1/tasks", {"title": title, "description": description})
+
+    def append_event(
+        self,
+        task_id: str,
+        event_type: str,
+        actor_type: str,
+        actor_id: str,
+        payload: dict | None = None,
+        evidence: list[dict] | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict:
+        body = {
+            "event_type": event_type,
+            "actor_type": actor_type,
+            "actor_id": actor_id,
+            "payload": payload or {},
+            "evidence": evidence or [],
+            "idempotency_key": idempotency_key or str(uuid.uuid4()),
+        }
+        return self._request("POST", f"/v1/tasks/{task_id}/events", body)
+
+    def get_task(self, task_id: str) -> dict:
+        return self._request("GET", f"/v1/tasks/{task_id}")
+
+    def get_events(self, task_id: str) -> list:
+        return self._request("GET", f"/v1/tasks/{task_id}/events")
+
+    def verify_integrity(self, task_id: str) -> dict:
+        return self._request("GET", f"/v1/tasks/{task_id}/integrity")

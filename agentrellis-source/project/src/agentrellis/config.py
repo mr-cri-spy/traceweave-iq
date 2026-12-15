@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    api_keys: dict[str, str]
+    verifier_keys: dict[str, str]
+    demo_mode: bool = False
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        raw_keys = os.getenv("AGENTRELLIS_API_KEYS", "{}")
+        try:
+            parsed = json.loads(raw_keys)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("AGENTRELLIS_API_KEYS must be a JSON object") from exc
+        if not isinstance(parsed, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) and k and v
+            for k, v in parsed.items()
+        ):
+            raise RuntimeError("AGENTRELLIS_API_KEYS must map non-empty tokens to tenant IDs")
+        raw_verifier_keys = os.getenv("AGENTRELLIS_VERIFIER_KEYS", "{}")
+        try:
+            verifier_keys = json.loads(raw_verifier_keys)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("AGENTRELLIS_VERIFIER_KEYS must be a JSON object") from exc
+        if not isinstance(verifier_keys, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) and k and v
+            for k, v in verifier_keys.items()
+        ):
+            raise RuntimeError("AGENTRELLIS_VERIFIER_KEYS must map non-empty tokens to tenant IDs")
+        return cls(
+            database_url=os.getenv("DATABASE_URL", "sqlite:///./agentrellis.db"),
+            api_keys=parsed,
+            verifier_keys=verifier_keys,
+            demo_mode=os.getenv("AGENTRELLIS_DEMO_MODE", "false").lower() == "true",
+        )

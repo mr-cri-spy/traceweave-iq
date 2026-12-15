@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "agentrellis": {
+      "command": "agentrellis-mcp",
+      "env": {
+        "AGENTRELLIS_URL": "https://your-agentrellis-host",
+        "AGENTRELLIS_API_KEY": "${AGENTRELLIS_API_KEY}"
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      AGENTRELLIS_API_KEYS: ${AGENTRELLIS_API_KEYS:?Set AGENTRELLIS_API_KEYS in .env}
+      AGENTRELLIS_VERIFIER_KEYS: ${AGENTRELLIS_VERIFIER_KEYS:?Set AGENTRELLIS_VERIFIER_KEYS in .env}
+      DATABASE_URL: postgresql+psycopg://agentrellis:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/agentrellis
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentrellis
+      POSTGRES_USER: agentrellis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - agentrellis_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentrellis -d agentrellis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+volumes:
+  agentrellis_pgdata:

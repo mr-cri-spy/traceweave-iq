@@ -1,0 +1,30 @@
+# Changelog
+
+## 0.1.0 — developer preview
+
+- Tenant-scoped task API and ordered event history.
+- Versioned event envelope and first-class evidence references.
+- SHA-256 per-task hash chain and integrity endpoint.
+- Idempotent event ingestion with request fingerprint checks.
+- Separate verifier credentials; verified outcomes require evidence.
+- PostgreSQL deployment template, Alembic migration and Docker Compose.
+- Standard-library Python client and integration guidance.
+
+## Unreleased — AgenTrellis integration milestone
+
+- Added authenticated OTLP/HTTP JSON trace ingestion with tenant/task checks and atomic batch commits.
+- Added authenticated A2A task-update ingestion for correlated Task and TaskStatusUpdateEvent-like payloads.
+- Added retry-safe idempotency for repeated A2A task/context/state updates.
+- Kept remote A2A completion at `outcome.reported`; verification remains restricted to the independent verifier credential.
+- Added optional MCP stdio tools with ordinary agent credentials and no verifier capability.
+- Enforced request-size limits for both Content-Length and streamed request bodies.
+- Added deployment guidance and GitHub Release automation for PyPI Trusted Publishing and GHCR container publication.
+- Expanded CI to compile, test, lint and build the Python wheel; expanded tests for ingestion, batch rollback, A2A mapping and timestamp validation.
+
+- Added a portable Agent Skill for connecting MCP-compatible agents to AgenTrellis.
+- Added a versioned context-capsule helper and MCP `get_task_context` tool; payloads are excluded by default and reported outcomes remain distinct from independently verified outcomes.
+- Added an agent integration guide and MCP host configuration example.
+
+### Added
+- Multi-agent product vision covering shared project rooms, agent rosters, permission-aware context, tenant-controlled knowledge relationships, approval gates and transparent reliability metrics.
+- Runnable SDK example showing two independent agents recording a shared task and handoff.
