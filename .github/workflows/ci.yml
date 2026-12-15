@@ -43,4 +43,5 @@ jobs:
           python -m venv .wheel-venv
           .wheel-venv/bin/python -m pip install --upgrade pip
           .wheel-venv/bin/python -m pip install dist/*.whl
+          .wheel-venv/bin/python -m pip install httpx2
           .wheel-venv/bin/python -c "from fastapi.testclient import TestClient; from agentrellis.main import app; client = TestClient(app); response = client.get('/health/live'); assert response.status_code == 200, response.text; assert response.json()['service'] == 'agentrellis-iq'; print(response.json())"
