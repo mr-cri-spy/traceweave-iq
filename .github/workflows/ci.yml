@@ -45,3 +45,77 @@ jobs:
           .wheel-venv/bin/python -m pip install dist/*.whl
           .wheel-venv/bin/python -m pip install httpx2
           .wheel-venv/bin/python -c "from fastapi.testclient import TestClient; from agentrellis.main import app; client = TestClient(app); response = client.get('/health/live'); assert response.status_code == 200, response.text; assert response.json()['service'] == 'agentrellis-iq'; print(response.json())"
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: agentrellis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d agentrellis_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/agentrellis_test
+      AGENTRELLIS_API_KEYS: '{"ci-api-key":"ci-tenant"}'
+      AGENTRELLIS_VERIFIER_KEYS: '{"ci-verifier-key":"ci-tenant"}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install httpx2
+      - name: Apply PostgreSQL migrations
+        run: alembic upgrade head
+      - name: Exercise API against PostgreSQL
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from agentrellis.main import app
+
+          client = TestClient(app)
+          headers = {"Authorization": "Bearer ci-api-key"}
+
+          ready = client.get("/health/ready")
+          assert ready.status_code == 200, ready.text
+
+          created = client.post("/v1/tasks", headers=headers, json={"title": "PostgreSQL integration smoke test"})
+          assert created.status_code == 201, created.text
+          task_id = created.json()["id"]
+
+          event = client.post(
+              f"/v1/tasks/{task_id}/events",
+              headers=headers,
+              json={
+                  "event_type": "agent.started",
+                  "actor_type": "agent",
+                  "actor_id": "ci-postgres-agent",
+                  "payload": {"check": "postgres-persistence"},
+                  "idempotency_key": "ci-postgres-event-1",
+              },
+          )
+          assert event.status_code == 200, event.text
+
+          fetched = client.get(f"/v1/tasks/{task_id}", headers=headers)
+          assert fetched.status_code == 200, fetched.text
+          assert fetched.json()["title"] == "PostgreSQL integration smoke test"
+
+          integrity = client.get(f"/v1/tasks/{task_id}/integrity", headers=headers)
+          assert integrity.status_code == 200, integrity.text
+          assert integrity.json()["valid"] is True, integrity.text
+          assert integrity.json()["event_count"] == 2, integrity.text
+
+          print({"database": "postgresql", "health": ready.json(), "task_id": task_id, "integrity": integrity.json()})
+          PY
