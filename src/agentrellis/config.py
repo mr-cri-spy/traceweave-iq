@@ -34,6 +34,11 @@ class Settings:
             for k, v in verifier_keys.items()
         ):
             raise RuntimeError("AGENTRELLIS_VERIFIER_KEYS must map non-empty tokens to tenant IDs")
+        if set(parsed).intersection(verifier_keys):
+            raise RuntimeError(
+                "AGENTRELLIS_API_KEYS and AGENTRELLIS_VERIFIER_KEYS must be distinct; "
+                "a credential cannot have both API and verifier privileges"
+            )
         return cls(
             database_url=os.getenv("DATABASE_URL", "sqlite:///./agentrellis.db"),
             api_keys=parsed,
