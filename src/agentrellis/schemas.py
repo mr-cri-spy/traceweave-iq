@@ -102,3 +102,38 @@ class IntegrityRead(StrictModel):
     checked_through_sequence: int
     first_invalid_sequence: int | None = None
     message: str
+
+
+class ApiKeyCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=120)
+    role: Literal["api", "verifier"] = "api"
+    expires_at: datetime | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def expiration_must_be_aware_and_future(cls, value):
+        if value is not None:
+            from datetime import timezone
+            if value.tzinfo is None:
+                raise ValueError("expires_at must include a timezone")
+            if value <= datetime.now(timezone.utc):
+                raise ValueError("expires_at must be in the future")
+        return value
+
+
+class ApiKeyCreated(StrictModel):
+    id: str
+    name: str
+    role: Literal["api", "verifier"]
+    token: str
+    expires_at: datetime | None
+    created_at: datetime
+
+
+class ApiKeyRead(StrictModel):
+    id: str
+    name: str
+    role: Literal["api", "verifier"]
+    expires_at: datetime | None
+    revoked_at: datetime | None
+    created_at: datetime
