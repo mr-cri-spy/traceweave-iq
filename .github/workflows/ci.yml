@@ -108,6 +108,43 @@ jobs:
           )
           assert event.status_code == 200, event.text
 
+          # Synchronize independent requests so PostgreSQL row-locking is exercised
+          # under overlapping writes rather than only sequential smoke-test traffic.
+          from concurrent.futures import ThreadPoolExecutor
+          from threading import Barrier
+
+          writer_count = 12
+          start = Barrier(writer_count)
+
+          def append_concurrently(index):
+              start.wait(timeout=15)
+              return client.post(
+                  f"/v1/tasks/{task_id}/events",
+                  headers=headers,
+                  json={
+                      "event_type": "tool.succeeded",
+                      "actor_type": "tool",
+                      "actor_id": f"concurrent-writer-{index}",
+                      "payload": {"writer": index},
+                      "idempotency_key": f"ci-concurrent-writer-{index}",
+                  },
+              )
+
+          with ThreadPoolExecutor(max_workers=writer_count) as pool:
+              concurrent_responses = list(pool.map(append_concurrently, range(writer_count)))
+
+          failures = [
+              {"status": response.status_code, "body": response.text}
+              for response in concurrent_responses
+              if response.status_code != 200
+          ]
+          assert not failures, f"Concurrent event writes failed: {failures}"
+
+          events = client.get(f"/v1/tasks/{task_id}/events?limit=1000", headers=headers)
+          assert events.status_code == 200, events.text
+          sequences = [item["sequence"] for item in events.json()]
+          assert sequences == list(range(1, writer_count + 3)), sequences
+
           fetched = client.get(f"/v1/tasks/{task_id}", headers=headers)
           assert fetched.status_code == 200, fetched.text
           assert fetched.json()["title"] == "PostgreSQL integration smoke test"
@@ -115,7 +152,7 @@ jobs:
           integrity = client.get(f"/v1/tasks/{task_id}/integrity", headers=headers)
           assert integrity.status_code == 200, integrity.text
           assert integrity.json()["valid"] is True, integrity.text
-          assert integrity.json()["event_count"] == 2, integrity.text
+          assert integrity.json()["event_count"] == writer_count + 2, integrity.text
 
-          print({"database": "postgresql", "health": ready.json(), "task_id": task_id, "integrity": integrity.json()})
+          print({"database": "postgresql", "concurrent_writers": writer_count, "sequences": sequences, "health": ready.json(), "task_id": task_id, "integrity": integrity.json()})
           PY
