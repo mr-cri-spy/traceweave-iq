@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from .schemas import EventCreate
@@ -56,9 +57,27 @@ def translate_a2a_task_update(
     if context_id is not None and (not isinstance(context_id, str) or len(context_id) > 512):
         raise ValueError("A2A contextId must be a string up to 512 chars")
 
-    # Stable across webhook retries; distinct for each state transition.
+    # A2A status timestamps distinguish repeated visits to the same state while
+    # keeping webhook retries of the same update idempotent.
+    status_timestamp = status_data.get("timestamp")
+    occurred_at = None
+    timestamp_key = None
+    if status_timestamp is not None:
+        if not isinstance(status_timestamp, str) or not status_timestamp:
+            raise ValueError("A2A status timestamp must be a non-empty RFC 3339 string")
+        try:
+            occurred_at = datetime.fromisoformat(status_timestamp.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("A2A status timestamp must be a valid RFC 3339 timestamp") from exc
+        if occurred_at.tzinfo is None:
+            raise ValueError("A2A status timestamp must include a timezone")
+        occurred_at = occurred_at.astimezone(timezone.utc)
+        timestamp_key = occurred_at.isoformat()
+
+    # Without a status timestamp, retain state-based retry deduplication.
     key_material = json.dumps(
-        [external_task_id, context_id, state], separators=(",", ":"), ensure_ascii=False
+        [external_task_id, context_id, state, timestamp_key],
+        separators=(",", ":"), ensure_ascii=False
     )
     idempotency_key = "a2a:" + hashlib.sha256(key_material.encode("utf-8")).hexdigest()
 
@@ -66,6 +85,7 @@ def translate_a2a_task_update(
         event_type=_STATE_TO_EVENT[state],
         actor_type="agent",
         actor_id=actor_id,
+        occurred_at=occurred_at,
         payload={
             "protocol": "a2a",
             "a2a_task_id": external_task_id,
