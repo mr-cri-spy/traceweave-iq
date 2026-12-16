@@ -107,6 +107,7 @@ class IntegrityRead(StrictModel):
 class ApiKeyCreate(StrictModel):
     name: str = Field(min_length=1, max_length=120)
     role: Literal["api", "verifier"] = "api"
+    workspace_id: str | None = None
     expires_at: datetime | None = None
 
     @field_validator("expires_at")
@@ -125,6 +126,7 @@ class ApiKeyCreated(StrictModel):
     id: str
     name: str
     role: Literal["api", "verifier"]
+    workspace_id: str | None
     token: str
     expires_at: datetime | None
     created_at: datetime
@@ -134,6 +136,46 @@ class ApiKeyRead(StrictModel):
     id: str
     name: str
     role: Literal["api", "verifier"]
+    workspace_id: str | None
     expires_at: datetime | None
     revoked_at: datetime | None
+    created_at: datetime
+
+
+class OrganizationCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=160)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+class OrganizationRead(StrictModel):
+    id: str
+    name: str
+    slug: str
+    created_at: datetime
+
+
+class WorkspaceCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=160)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+class WorkspaceRead(StrictModel):
+    id: str
+    name: str
+    slug: str
+    created_at: datetime
+
+
+class WorkspaceMemberCreate(StrictModel):
+    principal: str = Field(min_length=1, max_length=200)
+    role: Literal["owner", "admin", "operator", "viewer"] = "viewer"
+    status: Literal["active", "invited", "suspended"] = "invited"
+
+
+class WorkspaceMemberRead(StrictModel):
+    id: str
+    workspace_id: str
+    principal: str
+    role: Literal["owner", "admin", "operator", "viewer"]
+    status: Literal["active", "invited", "suspended"]
     created_at: datetime
