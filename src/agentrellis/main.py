@@ -16,6 +16,7 @@ from .security import require_tenant, require_event_identity, require_admin
 from .service import create_task, get_task, append_event, verify_task_chain
 from .otlp import translate_otlp_traces
 from .a2a import translate_a2a_task_update
+from .audit import router as audit_router, record_audit
 
 
 @asynccontextmanager
@@ -94,6 +95,7 @@ class RequestSizeLimitMiddleware:
 
 
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=262144)
+app.include_router(audit_router)
 
 
 @app.post("/v1/admin/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["identity"])
@@ -124,6 +126,7 @@ def create_api_key(
         expires_at=body.expires_at,
     )
     db.add(credential)
+    record_audit(db, tenant_id, "api_key.created", "api_credential", credential.id, credential.workspace_id, {"name": credential.name, "role": credential.role})
     db.commit()
     db.refresh(credential)
     return {
@@ -177,6 +180,7 @@ def revoke_api_key(
         raise HTTPException(status_code=404, detail="API key not found")
     if credential.revoked_at is None:
         credential.revoked_at = datetime.now(timezone.utc)
+        record_audit(db, tenant_id, "api_key.revoked", "api_credential", credential.id, credential.workspace_id)
         db.commit()
     return {"revoked": True, "id": credential.id}
 
@@ -202,6 +206,7 @@ def create_organization(
         name="Default workspace",
         slug="default",
     ))
+    record_audit(db, tenant_id, "organization.created", "organization", organization.id, metadata={"slug": organization.slug})
     db.commit()
     db.refresh(organization)
     return organization
@@ -234,6 +239,7 @@ def create_workspace(
         slug=body.slug,
     )
     db.add(workspace)
+    record_audit(db, tenant_id, "workspace.created", "workspace", workspace.id, workspace.id, {"slug": workspace.slug})
     try:
         db.commit()
     except IntegrityError as exc:
@@ -281,6 +287,7 @@ def upsert_workspace_member(
         db.add(member)
     member.role = body.role
     member.status = body.status
+    record_audit(db, tenant_id, "workspace_member.upserted", "workspace_member", member.id, workspace_id, {"principal": member.principal, "role": member.role, "status": member.status})
     db.commit()
     db.refresh(member)
     return member
@@ -328,6 +335,7 @@ def remove_workspace_member(
     ))
     if member is None:
         raise HTTPException(status_code=404, detail="Workspace member not found")
+    record_audit(db, tenant_id, "workspace_member.removed", "workspace_member", member.id, workspace_id, {"principal": member.principal})
     db.delete(member)
     db.commit()
     return {"removed": True, "id": member_id}
