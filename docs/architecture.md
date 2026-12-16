@@ -53,3 +53,10 @@ The MCP adapter exposes `get_task_context(task_id, include_payloads=false)`. It 
 The capsule explicitly labels event content as untrusted and distinguishes `outcome.reported` from `outcome.verified`. A valid hash chain means the stored sequence is internally consistent; it does not prove that a claim is true, that an actor is who it says it is, or that an external artifact remains available.
 
 The capsule is a handoff primitive, not a shared-memory free-for-all. Future context retrieval must enforce source-level ACLs, tenant boundaries, retention, freshness and purpose limitation before content is exposed to an agent.
+
+
+## Organization and workspace scope
+
+A bootstrap administrator token is mapped to one organization tenant identifier. Creating that organization creates a default workspace whose tenant identifier is the existing legacy tenant ID, preserving existing task and event isolation. Additional workspaces receive independent tenant identifiers; API keys can be issued directly for one workspace. Tasks and events continue to be filtered by the tenant identifier derived from the authenticated credential.
+
+Workspace membership records store an external principal label and an assigned role. They are directory/governance metadata only in this release: without OIDC or another trusted human identity provider, they are not used to authenticate a person or to grant interactive UI access. Administrative operations remain protected by the out-of-band organization bootstrap credential.
