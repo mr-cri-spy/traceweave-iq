@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 os.environ["AGENTRELLIS_API_KEYS"] = '{"test-token":"tenant-a","other-token":"tenant-b"}'
 os.environ["AGENTRELLIS_VERIFIER_KEYS"] = '{"verify-token":"tenant-a"}'
-os.environ["AGENTRELLIS_ADMIN_KEYS"] = '{"admin-token":"tenant-a"}'
+os.environ["AGENTRELLIS_ADMIN_KEYS"] = '{"admin-token":"tenant-a","other-admin-token":"tenant-b"}'
 os.environ["DATABASE_URL"] = "sqlite://"
 
 from agentrellis import main
@@ -709,5 +709,49 @@ def test_admin_keys_are_tenant_scoped_and_not_accepted_as_api_keys(client):
     assert other_admin.status_code == 201
     created = other_admin.json()
     assert client.delete(
-        f"/v1/admin/api-keys/{created['id']}", headers=auth("other-token")
-    ).status_code == 401
+        f"/v1/admin/api-keys/{created['id']}", headers=auth("other-admin-token")
+    ).status_code == 404
+
+
+def test_database_api_key_is_stored_as_digest_and_expires(client):
+    import hashlib
+    from datetime import datetime, timezone
+    from sqlalchemy import select
+    from agentrellis.models import ApiCredential
+
+    created = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "expiring integration key", "expires_at": "2099-01-01T00:00:00Z"},
+    )
+    assert created.status_code == 201, created.text
+    token = created.json()["token"]
+
+    session = client.testing_session()
+    try:
+        credential = session.scalar(
+            select(ApiCredential).where(ApiCredential.id == created.json()["id"])
+        )
+        assert credential.token_hash == hashlib.sha256(token.encode("utf-8")).hexdigest()
+        assert token not in credential.token_hash
+        credential.expires_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+        session.commit()
+    finally:
+        session.close()
+
+    assert client.get("/v1/tasks", headers=auth(token)).status_code == 401
+
+
+def test_api_key_creation_rejects_naive_or_expired_expiration(client):
+    naive = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "naive expiry", "expires_at": "2099-01-01T00:00:00"},
+    )
+    expired = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "expired key", "expires_at": "2000-01-01T00:00:00Z"},
+    )
+    assert naive.status_code == 422
+    assert expired.status_code == 422
