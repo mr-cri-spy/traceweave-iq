@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 os.environ["AGENTRELLIS_API_KEYS"] = '{"test-token":"tenant-a","other-token":"tenant-b"}'
 os.environ["AGENTRELLIS_VERIFIER_KEYS"] = '{"verify-token":"tenant-a"}'
+os.environ["AGENTRELLIS_ADMIN_KEYS"] = '{"admin-token":"tenant-a","other-admin-token":"tenant-b"}'
 os.environ["DATABASE_URL"] = "sqlite://"
 
 from agentrellis import main
@@ -635,3 +636,122 @@ def test_idempotency_keys_are_scoped_to_the_authenticated_tenant(client):
     )
     assert replay_b.status_code == 200
     assert replay_b.json()["id"] == event_b.json()["id"]
+
+
+
+def test_admin_managed_api_key_lifecycle_and_one_time_secret(client):
+    created = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "CI agent key", "role": "api"},
+    )
+    assert created.status_code == 201, created.text
+    data = created.json()
+    assert data["token"].startswith("at_")
+    assert "token_hash" not in data
+
+    listed = client.get("/v1/admin/api-keys", headers=auth("admin-token"))
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert "token" not in listed.json()[0]
+    assert "token_hash" not in listed.json()[0]
+
+    task = client.post(
+        "/v1/tasks", headers=auth(data["token"]), json={"title": "managed key task"}
+    )
+    assert task.status_code == 201
+
+    revoked = client.delete(
+        f"/v1/admin/api-keys/{data['id']}", headers=auth("admin-token")
+    )
+    assert revoked.status_code == 200
+    assert client.get("/v1/tasks", headers=auth(data["token"])).status_code == 401
+
+
+def test_admin_managed_verifier_key_is_least_privilege(client):
+    created = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "CI verifier", "role": "verifier"},
+    )
+    assert created.status_code == 201, created.text
+    token = created.json()["token"]
+    task = client.post("/v1/tasks", headers=auth(), json={"title": "verifier key"}).json()
+
+    assert client.get("/v1/tasks", headers=auth(token)).status_code == 401
+    denied = client.post(
+        f"/v1/tasks/{task['id']}/events",
+        headers=auth(token),
+        json={"event_type": "agent.started", "actor_type": "agent", "actor_id": "worker", "payload": {}},
+    )
+    assert denied.status_code == 403
+    verified = client.post(
+        f"/v1/tasks/{task['id']}/events",
+        headers=auth(token),
+        json={
+            "event_type": "outcome.verified",
+            "actor_type": "system",
+            "actor_id": "verifier",
+            "payload": {"check": "passed"},
+            "evidence": [{"source_uri": "artifact://checked", "claim": "Checked"}],
+        },
+    )
+    assert verified.status_code == 200
+
+
+def test_admin_keys_are_tenant_scoped_and_not_accepted_as_api_keys(client):
+    assert client.get("/v1/tasks", headers=auth("admin-token")).status_code == 401
+    other_admin = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "workspace key"},
+    )
+    assert other_admin.status_code == 201
+    created = other_admin.json()
+    assert client.delete(
+        f"/v1/admin/api-keys/{created['id']}", headers=auth("other-admin-token")
+    ).status_code == 404
+
+
+def test_database_api_key_is_stored_as_digest_and_expires(client):
+    import hashlib
+    from datetime import datetime, timezone
+    from sqlalchemy import select
+    from agentrellis.models import ApiCredential
+
+    created = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "expiring integration key", "expires_at": "2099-01-01T00:00:00Z"},
+    )
+    assert created.status_code == 201, created.text
+    token = created.json()["token"]
+
+    session = client.testing_session()
+    try:
+        credential = session.scalar(
+            select(ApiCredential).where(ApiCredential.id == created.json()["id"])
+        )
+        assert credential.token_hash == hashlib.sha256(token.encode("utf-8")).hexdigest()
+        assert token not in credential.token_hash
+        credential.expires_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+        session.commit()
+    finally:
+        session.close()
+
+    assert client.get("/v1/tasks", headers=auth(token)).status_code == 401
+
+
+def test_api_key_creation_rejects_naive_or_expired_expiration(client):
+    naive = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "naive expiry", "expires_at": "2099-01-01T00:00:00"},
+    )
+    expired = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "expired key", "expires_at": "2000-01-01T00:00:00Z"},
+    )
+    assert naive.status_code == 422
+    assert expired.status_code == 422

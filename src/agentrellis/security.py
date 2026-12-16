@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import secrets
+from datetime import datetime, timezone
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from .config import Settings
+from .db import get_db
+from .models import ApiCredential
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -12,25 +20,39 @@ def get_settings() -> Settings:
     return Settings.from_env()
 
 
+def _unauthorized(detail: str = "Invalid API token"):
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
 def require_tenant(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> str:
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token required")
+        _unauthorized("Bearer token required")
+    supplied = credentials.credentials
     for token, tenant_id in settings.api_keys.items():
-        if secrets.compare_digest(credentials.credentials, token):
+        if secrets.compare_digest(supplied, token):
             return tenant_id
-    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API token")
+    token_hash = hashlib.sha256(supplied.encode("utf-8")).hexdigest()
+    credential = db.scalar(select(ApiCredential).where(ApiCredential.token_hash == token_hash))
+    if credential is not None and credential.role == "api" and credential.revoked_at is None:
+        now = datetime.now(timezone.utc)
+        expires_at = credential.expires_at
+        if expires_at is None or (expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at) > now:
+            return credential.tenant_id
+    _unauthorized()
 
 
 def require_event_identity(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> tuple[str, bool]:
-    """Return (tenant_id, is_verifier); verifier keys are restricted to verified outcomes."""
+    """Return (tenant_id, is_verifier); verifier credentials can only verify outcomes."""
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token required")
+        _unauthorized("Bearer token required")
     supplied = credentials.credentials
     for token, tenant_id in settings.api_keys.items():
         if secrets.compare_digest(supplied, token):
@@ -38,4 +60,28 @@ def require_event_identity(
     for token, tenant_id in settings.verifier_keys.items():
         if secrets.compare_digest(supplied, token):
             return tenant_id, True
-    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API token")
+    token_hash = hashlib.sha256(supplied.encode("utf-8")).hexdigest()
+    credential = db.scalar(select(ApiCredential).where(ApiCredential.token_hash == token_hash))
+    if credential is not None and credential.revoked_at is None:
+        now = datetime.now(timezone.utc)
+        expires_at = credential.expires_at
+        if expires_at is not None and (expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at) <= now:
+            _unauthorized()
+        if credential.role == "api":
+            return credential.tenant_id, False
+        if credential.role == "verifier":
+            return credential.tenant_id, True
+    _unauthorized()
+
+
+def require_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    settings: Settings = Depends(get_settings),
+) -> str:
+    """Bootstrap-only tenant administrator credential, configured out of band."""
+    if credentials is None:
+        _unauthorized("Admin bearer token required")
+    for token, tenant_id in settings.admin_keys.items():
+        if secrets.compare_digest(credentials.credentials, token):
+            return tenant_id
+    _unauthorized("Invalid admin token")

@@ -5,10 +5,11 @@ AgenTrellis is self-hostable. The current source includes a FastAPI container, P
 ## Local PostgreSQL deployment
 
 1. Copy `.env.example` to `.env`.
-2. Generate two independent high-entropy tokens, one for normal tenant operations and one for the verifier. Map each token to a tenant ID in the JSON environment variables.
-3. Set a strong `POSTGRES_PASSWORD`.
-4. Run `docker compose up --build -d`.
-5. Check `GET /health/ready` and inspect `GET /docs`.
+2. Generate independent high-entropy bootstrap tokens for normal tenant operations, verifier operations and tenant administration. Map them to tenant IDs in `AGENTRELLIS_API_KEYS`, `AGENTRELLIS_VERIFIER_KEYS` and `AGENTRELLIS_ADMIN_KEYS`. Keep admin tokens offline or in a secret manager; they can issue and revoke tenant keys.
+3. Use the admin-only `/v1/admin/api-keys` endpoints to issue database-backed keys with explicit API/verifier roles and optional expiry. Copy the secret at creation time; it cannot be retrieved later.
+4. Set a strong `POSTGRES_PASSWORD`.
+5. Run `docker compose up --build -d`.
+6. Check `GET /health/ready` and inspect `GET /docs`.
 
 Do not expose the API directly to the public internet until TLS, rate limiting, monitoring, backups, key rotation and a security review are in place. Restrict database access to the application network. Keep `.env` out of version control.
 
