@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import hashlib
+import secrets
+from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from . import __version__
-from .db import SessionLocal
-from .models import TaskEvent
-from .schemas import TaskCreate, TaskRead, EventCreate, EventRead, IntegrityRead
-from .security import require_tenant, require_event_identity
+from .db import get_db
+from .models import TaskEvent, ApiCredential
+from .schemas import TaskCreate, TaskRead, EventCreate, EventRead, IntegrityRead, ApiKeyCreate, ApiKeyCreated, ApiKeyRead
+from .security import require_tenant, require_event_identity, require_admin
 from .service import create_task, get_task, append_event, verify_task_chain
 from .otlp import translate_otlp_traces
 from .a2a import translate_a2a_task_update
@@ -93,12 +96,64 @@ class RequestSizeLimitMiddleware:
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=262144)
 
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+@app.post("/v1/admin/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["identity"])
+def create_api_key(
+    body: ApiKeyCreate,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Create a tenant-scoped API or verifier key; plaintext is returned only once."""
+    token = "at_" + secrets.token_urlsafe(32)
+    credential = ApiCredential(
+        tenant_id=tenant_id,
+        name=body.name,
+        token_hash=hashlib.sha256(token.encode("utf-8")).hexdigest(),
+        role=body.role,
+        expires_at=body.expires_at,
+    )
+    db.add(credential)
+    db.commit()
+    db.refresh(credential)
+    return {
+        "id": credential.id,
+        "name": credential.name,
+        "role": credential.role,
+        "token": token,
+        "expires_at": credential.expires_at,
+        "created_at": credential.created_at,
+    }
+
+
+@app.get("/v1/admin/api-keys", response_model=list[ApiKeyRead], tags=["identity"])
+def list_api_keys(
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    credentials = db.scalars(
+        select(ApiCredential).where(ApiCredential.tenant_id == tenant_id)
+        .order_by(ApiCredential.created_at.desc())
+    ).all()
+    return credentials
+
+
+@app.delete("/v1/admin/api-keys/{key_id}", tags=["identity"])
+def revoke_api_key(
+    key_id: str,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    credential = db.scalar(
+        select(ApiCredential).where(
+            ApiCredential.id == key_id,
+            ApiCredential.tenant_id == tenant_id,
+        )
+    )
+    if credential is None:
+        raise HTTPException(status_code=404, detail="API key not found")
+    if credential.revoked_at is None:
+        credential.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return {"revoked": True, "id": credential.id}
 
 
 @app.get("/health/live", tags=["health"])
