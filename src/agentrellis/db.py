@@ -22,3 +22,13 @@ def build_engine(database_url: str):
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./agentrellis.db")
 engine = build_engine(DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+
+def get_db():
+    """Yield a request-scoped database session."""
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
