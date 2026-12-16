@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from . import __version__
 from .db import get_db
-from .models import TaskEvent, ApiCredential
-from .schemas import TaskCreate, TaskRead, EventCreate, EventRead, IntegrityRead, ApiKeyCreate, ApiKeyCreated, ApiKeyRead
+from .models import TaskEvent, ApiCredential, Organization, Workspace, WorkspaceMembership
+from .schemas import TaskCreate, TaskRead, EventCreate, EventRead, IntegrityRead, ApiKeyCreate, ApiKeyCreated, ApiKeyRead, OrganizationCreate, OrganizationRead, WorkspaceCreate, WorkspaceRead, WorkspaceMemberCreate, WorkspaceMemberRead
 from .security import require_tenant, require_event_identity, require_admin
 from .service import create_task, get_task, append_event, verify_task_chain
 from .otlp import translate_otlp_traces
@@ -104,8 +104,20 @@ def create_api_key(
 ):
     """Create a tenant-scoped API or verifier key; plaintext is returned only once."""
     token = "at_" + secrets.token_urlsafe(32)
+    workspace = None
+    if body.workspace_id is not None:
+        organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+        if organization is None:
+            raise HTTPException(status_code=404, detail="Organization not found")
+        workspace = db.scalar(select(Workspace).where(
+            Workspace.id == body.workspace_id,
+            Workspace.organization_id == organization.id,
+        ))
+        if workspace is None:
+            raise HTTPException(status_code=404, detail="Workspace not found")
     credential = ApiCredential(
-        tenant_id=tenant_id,
+        tenant_id=workspace.tenant_id if workspace else tenant_id,
+        workspace_id=workspace.id if workspace else None,
         name=body.name,
         token_hash=hashlib.sha256(token.encode("utf-8")).hexdigest(),
         role=body.role,
@@ -118,6 +130,7 @@ def create_api_key(
         "id": credential.id,
         "name": credential.name,
         "role": credential.role,
+        "workspace_id": credential.workspace_id,
         "token": token,
         "expires_at": credential.expires_at,
         "created_at": credential.created_at,
@@ -129,8 +142,14 @@ def list_api_keys(
     tenant_id: str = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    tenant_ids = [tenant_id]
+    if organization is not None:
+        tenant_ids.extend(db.scalars(select(Workspace.tenant_id).where(
+            Workspace.organization_id == organization.id
+        )).all())
     credentials = db.scalars(
-        select(ApiCredential).where(ApiCredential.tenant_id == tenant_id)
+        select(ApiCredential).where(ApiCredential.tenant_id.in_(tenant_ids))
         .order_by(ApiCredential.created_at.desc())
     ).all()
     return credentials
@@ -142,10 +161,16 @@ def revoke_api_key(
     tenant_id: str = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    tenant_ids = [tenant_id]
+    if organization is not None:
+        tenant_ids.extend(db.scalars(select(Workspace.tenant_id).where(
+            Workspace.organization_id == organization.id
+        )).all())
     credential = db.scalar(
         select(ApiCredential).where(
             ApiCredential.id == key_id,
-            ApiCredential.tenant_id == tenant_id,
+            ApiCredential.tenant_id.in_(tenant_ids),
         )
     )
     if credential is None:
@@ -154,6 +179,158 @@ def revoke_api_key(
         credential.revoked_at = datetime.now(timezone.utc)
         db.commit()
     return {"revoked": True, "id": credential.id}
+
+
+
+@app.post("/v1/admin/organization", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED, tags=["organizations"])
+def create_organization(
+    body: OrganizationCreate,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Create the organization owned by this bootstrap administrator."""
+    if db.scalar(select(Organization).where(Organization.tenant_id == tenant_id)):
+        raise HTTPException(status_code=409, detail="Organization already exists")
+    organization = Organization(tenant_id=tenant_id, name=body.name, slug=body.slug)
+    db.add(organization)
+    db.flush()
+    # Preserve existing tenant data and bootstrap keys by making the legacy
+    # tenant ID the default workspace's tenant scope.
+    db.add(Workspace(
+        organization_id=organization.id,
+        tenant_id=tenant_id,
+        name="Default workspace",
+        slug="default",
+    ))
+    db.commit()
+    db.refresh(organization)
+    return organization
+
+
+@app.get("/v1/admin/organization", response_model=OrganizationRead, tags=["organizations"])
+def read_organization(
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return organization
+
+
+@app.post("/v1/admin/workspaces", response_model=WorkspaceRead, status_code=status.HTTP_201_CREATED, tags=["organizations"])
+def create_workspace(
+    body: WorkspaceCreate,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Create the organization first")
+    workspace = Workspace(
+        organization_id=organization.id,
+        tenant_id="ws_" + secrets.token_hex(24),
+        name=body.name,
+        slug=body.slug,
+    )
+    db.add(workspace)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Workspace slug already exists") from exc
+    db.refresh(workspace)
+    return workspace
+
+
+@app.get("/v1/admin/workspaces", response_model=list[WorkspaceRead], tags=["organizations"])
+def list_workspaces(
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return db.scalars(select(Workspace).where(
+        Workspace.organization_id == organization.id
+    ).order_by(Workspace.created_at.asc())).all()
+
+
+@app.post("/v1/admin/workspaces/{workspace_id}/members", response_model=WorkspaceMemberRead, tags=["organizations"])
+def upsert_workspace_member(
+    workspace_id: str,
+    body: WorkspaceMemberCreate,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    workspace = db.scalar(select(Workspace).where(
+        Workspace.id == workspace_id,
+        Workspace.organization_id == organization.id,
+    ))
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    member = db.scalar(select(WorkspaceMembership).where(
+        WorkspaceMembership.workspace_id == workspace_id,
+        WorkspaceMembership.principal == body.principal,
+    ))
+    if member is None:
+        member = WorkspaceMembership(workspace_id=workspace_id, principal=body.principal)
+        db.add(member)
+    member.role = body.role
+    member.status = body.status
+    db.commit()
+    db.refresh(member)
+    return member
+
+
+@app.get("/v1/admin/workspaces/{workspace_id}/members", response_model=list[WorkspaceMemberRead], tags=["organizations"])
+def list_workspace_members(
+    workspace_id: str,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    workspace = db.scalar(select(Workspace).where(
+        Workspace.id == workspace_id,
+        Workspace.organization_id == organization.id,
+    ))
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    return db.scalars(select(WorkspaceMembership).where(
+        WorkspaceMembership.workspace_id == workspace_id
+    ).order_by(WorkspaceMembership.created_at.asc())).all()
+
+
+@app.delete("/v1/admin/workspaces/{workspace_id}/members/{member_id}", tags=["organizations"])
+def remove_workspace_member(
+    workspace_id: str,
+    member_id: str,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    workspace = db.scalar(select(Workspace).where(
+        Workspace.id == workspace_id,
+        Workspace.organization_id == organization.id,
+    ))
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    member = db.scalar(select(WorkspaceMembership).where(
+        WorkspaceMembership.id == member_id,
+        WorkspaceMembership.workspace_id == workspace_id,
+    ))
+    if member is None:
+        raise HTTPException(status_code=404, detail="Workspace member not found")
+    db.delete(member)
+    db.commit()
+    return {"removed": True, "id": member_id}
 
 
 @app.get("/health/live", tags=["health"])
