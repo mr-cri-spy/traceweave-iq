@@ -402,6 +402,55 @@ def test_a2a_task_status_update_ingestion_is_idempotent_and_not_verified(client)
     assert client.get(f"/v1/tasks/{task['id']}", headers=auth()).json()["status"] == "pending"
 
 
+def test_a2a_repeated_state_transitions_use_status_timestamp_for_idempotency(client):
+    task = client.post("/v1/tasks", headers=auth(), json={"title": "A2A repeated states"}).json()
+    endpoint = f"/v1/integrations/a2a/tasks/{task['id']}/updates"
+
+    first_working = {
+        "taskId": "remote-repeated-state",
+        "contextId": "context-repeated-state",
+        "status": {"state": "working", "timestamp": "2026-12-16T10:00:00Z"},
+    }
+    waiting = {
+        **first_working,
+        "status": {"state": "input-required", "timestamp": "2026-12-16T10:01:00Z"},
+    }
+    second_working = {
+        **first_working,
+        "status": {"state": "working", "timestamp": "2026-12-16T10:02:00Z"},
+    }
+
+    first = client.post(endpoint, headers=auth(), json=first_working)
+    middle = client.post(endpoint, headers=auth(), json=waiting)
+    second = client.post(endpoint, headers=auth(), json=second_working)
+    replay = client.post(endpoint, headers=auth(), json=second_working)
+
+    assert [r.status_code for r in (first, middle, second, replay)] == [200, 200, 200, 200]
+    assert first.json()["id"] != second.json()["id"]
+    assert replay.json()["id"] == second.json()["id"]
+    assert second.json()["occurred_at"].startswith("2026-12-16T10:02:00")
+
+    events = client.get(f"/v1/tasks/{task['id']}/events", headers=auth()).json()
+    assert [event["event_type"] for event in events] == [
+        "task.created", "agent.started", "approval.requested", "agent.started"
+    ]
+    assert [event["sequence"] for event in events] == [1, 2, 3, 4]
+    assert client.get(f"/v1/tasks/{task['id']}/integrity", headers=auth()).json()["valid"] is True
+
+
+def test_a2a_status_timestamp_must_be_timezone_aware(client):
+    task = client.post("/v1/tasks", headers=auth(), json={"title": "A2A timestamp validation"}).json()
+    response = client.post(
+        f"/v1/integrations/a2a/tasks/{task['id']}/updates",
+        headers=auth(),
+        json={
+            "taskId": "remote-naive-timestamp",
+            "status": {"state": "working", "timestamp": "2026-12-16T10:00:00"},
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_a2a_task_update_tenant_isolation_and_state_mapping(client):
     task = client.post("/v1/tasks", headers=auth(), json={"title": "A2A isolation"}).json()
     hidden = client.post(
