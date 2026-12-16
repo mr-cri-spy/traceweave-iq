@@ -4,7 +4,7 @@ import csv
 import io
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -113,8 +113,8 @@ def export_audit(
         writer.writeheader()
         for row in rows:
             writer.writerow({k: (str(v) if isinstance(v, (dict, list)) else v) for k, v in row.items()})
-        return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
-                                 headers={"Content-Disposition": "attachment; filename=agentrellis-audit.csv"})
+        return Response(content=output.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=agentrellis-audit.csv"})
     return {"count": len(rows), "payloads_included": False, "records": rows}
 
 
