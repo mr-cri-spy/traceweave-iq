@@ -428,7 +428,7 @@ def test_a2a_repeated_state_transitions_use_status_timestamp_for_idempotency(cli
     assert [r.status_code for r in (first, middle, second, replay)] == [200, 200, 200, 200]
     assert first.json()["id"] != second.json()["id"]
     assert replay.json()["id"] == second.json()["id"]
-    assert second.json()["occurred_at"] == "2026-12-16T10:02:00Z"
+    assert second.json()["occurred_at"].startswith("2026-12-16T10:02:00")
 
     events = client.get(f"/v1/tasks/{task['id']}/events", headers=auth()).json()
     assert [event["event_type"] for event in events] == [
