@@ -755,3 +755,115 @@ def test_api_key_creation_rejects_naive_or_expired_expiration(client):
     )
     assert naive.status_code == 422
     assert expired.status_code == 422
+
+
+def test_organization_workspace_and_membership_management(client):
+    organization = client.post(
+        "/v1/admin/organization",
+        headers=auth("admin-token"),
+        json={"name": "Tenant A Engineering", "slug": "tenant-a-engineering"},
+    )
+    assert organization.status_code == 201, organization.text
+    assert client.get("/v1/admin/organization", headers=auth("admin-token")).status_code == 200
+
+    workspaces = client.get("/v1/admin/workspaces", headers=auth("admin-token"))
+    assert workspaces.status_code == 200
+    assert len(workspaces.json()) == 1
+    default_workspace = workspaces.json()[0]
+    assert default_workspace["slug"] == "default"
+
+    created = client.post(
+        "/v1/admin/workspaces",
+        headers=auth("admin-token"),
+        json={"name": "Research", "slug": "research"},
+    )
+    assert created.status_code == 201, created.text
+    workspace = created.json()
+    assert workspace["slug"] == "research"
+    assert workspace["id"] != default_workspace["id"]
+
+    member = client.post(
+        f"/v1/admin/workspaces/{workspace['id']}/members",
+        headers=auth("admin-token"),
+        json={"principal": "engineer@example.test", "role": "operator", "status": "active"},
+    )
+    assert member.status_code == 200, member.text
+    assert member.json()["role"] == "operator"
+    members = client.get(
+        f"/v1/admin/workspaces/{workspace['id']}/members",
+        headers=auth("admin-token"),
+    )
+    assert [item["principal"] for item in members.json()] == ["engineer@example.test"]
+
+    updated = client.post(
+        f"/v1/admin/workspaces/{workspace['id']}/members",
+        headers=auth("admin-token"),
+        json={"principal": "engineer@example.test", "role": "admin", "status": "active"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["role"] == "admin"
+    removed = client.delete(
+        f"/v1/admin/workspaces/{workspace['id']}/members/{member.json()['id']}",
+        headers=auth("admin-token"),
+    )
+    assert removed.status_code == 200
+    assert client.get(
+        f"/v1/admin/workspaces/{workspace['id']}/members",
+        headers=auth("admin-token"),
+    ).json() == []
+
+
+def test_workspace_api_keys_are_scoped_and_admin_can_manage_them(client):
+    organization = client.post(
+        "/v1/admin/organization",
+        headers=auth("admin-token"),
+        json={"name": "Tenant A", "slug": "tenant-a"},
+    )
+    assert organization.status_code == 201
+    workspace = client.post(
+        "/v1/admin/workspaces",
+        headers=auth("admin-token"),
+        json={"name": "Isolated Workspace", "slug": "isolated"},
+    ).json()
+
+    created = client.post(
+        "/v1/admin/api-keys",
+        headers=auth("admin-token"),
+        json={"name": "workspace agent", "role": "api", "workspace_id": workspace["id"]},
+    )
+    assert created.status_code == 201, created.text
+    token = created.json()["token"]
+
+    task = client.post("/v1/tasks", headers=auth(token), json={"title": "workspace task"})
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+    assert client.get(f"/v1/tasks/{task_id}", headers=auth()).status_code == 404
+    assert client.get(f"/v1/tasks/{task_id}", headers=auth(token)).status_code == 200
+
+    listed = client.get("/v1/admin/api-keys", headers=auth("admin-token"))
+    assert any(item["id"] == created.json()["id"] for item in listed.json())
+    revoked = client.delete(
+        f"/v1/admin/api-keys/{created.json()['id']}",
+        headers=auth("admin-token"),
+    )
+    assert revoked.status_code == 200
+    assert client.get("/v1/tasks", headers=auth(token)).status_code == 401
+
+
+def test_organization_and_workspace_admin_boundaries(client):
+    assert client.get("/v1/admin/workspaces", headers=auth("other-admin-token")).status_code == 404
+    organization = client.post(
+        "/v1/admin/organization",
+        headers=auth("admin-token"),
+        json={"name": "Tenant A", "slug": "tenant-a"},
+    )
+    assert organization.status_code == 201
+    workspace = client.post(
+        "/v1/admin/workspaces",
+        headers=auth("admin-token"),
+        json={"name": "Private", "slug": "private"},
+    ).json()
+    assert client.get(
+        f"/v1/admin/workspaces/{workspace['id']}/members",
+        headers=auth("other-admin-token"),
+    ).status_code == 404
