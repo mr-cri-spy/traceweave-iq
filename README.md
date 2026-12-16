@@ -12,7 +12,7 @@ AgenTrellis is not an agent runtime, orchestrator, model gateway or generic prom
 
 ## Current MVP capabilities
 
-- Tenant-scoped bearer-token authentication.
+- Tenant-scoped bearer-token authentication, with bootstrap credentials and database-backed revocable API/verifier keys.
 - Task creation and tenant-isolated retrieval.
 - Append-only task event history.
 - Per-task SHA-256 hash chaining for tamper-evidence, including typed evidence references.
@@ -100,6 +100,7 @@ docker compose up --build
 For this compose configuration, `.env` must include:
 - `AGENTRELLIS_API_KEYS` as a JSON object mapping normal API tokens to tenant IDs.
 - `AGENTRELLIS_VERIFIER_KEYS` as a JSON object mapping trusted verifier tokens to tenant IDs.
+- `AGENTRELLIS_ADMIN_KEYS` as a JSON object mapping out-of-band tenant administrator tokens to tenant IDs. Keep these bootstrap credentials in a secret manager; they are not normal API credentials.
 - `POSTGRES_PASSWORD` as a strong database password.
 
 ## API surface
@@ -108,6 +109,9 @@ For this compose configuration, `.env` must include:
 |---|---|---|
 | GET | `/health/live` | Process liveness |
 | GET | `/health/ready` | Database readiness |
+| POST | `/v1/admin/api-keys` | Create a tenant-scoped API or verifier key (admin only) |
+| GET | `/v1/admin/api-keys` | List key metadata (never returns secrets) |
+| DELETE | `/v1/admin/api-keys/{id}` | Revoke a key immediately |
 | POST | `/v1/tasks` | Create a task |
 | POST | `/v1/traces` | Ingest OTLP/HTTP JSON trace batches |
 | POST | `/v1/integrations/a2a/tasks/{id}/updates` | Ingest correlated A2A task updates |
@@ -148,6 +152,8 @@ A small standard-library Python client is available at `agentrellis.client.AgenT
 - Use TLS termination at a trusted reverse proxy.
 - Use PostgreSQL for multi-worker deployments.
 - Do not put prompts, secrets, access tokens or raw PII into event payloads.
+- `AGENTRELLIS_ADMIN_KEYS` is a separate bootstrap-only credential map used solely to manage database-backed tenant API keys. Admin credentials cannot be used as normal API keys, verifier keys or vice versa.
+- Database-backed API keys are stored only as SHA-256 token digests, shown once at creation, can be revoked, and can have an expiration timestamp. API and verifier roles remain distinct.
 - `AGENTRELLIS_API_KEYS` grants normal tenant API access. `AGENTRELLIS_VERIFIER_KEYS` is a separate, least-privilege credential class: verifier keys can only append `outcome.verified` for their configured tenant; they cannot create tasks, list/read tenant tasks, or append ordinary agent events.
 - The current bearer-token mapping is a bootstrap auth mechanism, not a complete enterprise IAM system.
 - Hash chaining detects accidental or unauthorized modification of stored events when the chain is checked. It does not prevent a privileged database operator from rewriting the entire chain. For stronger guarantees, periodically anchor signed chain heads in an external immutable store.
@@ -167,6 +173,7 @@ A small standard-library Python client is available at `agentrellis.client.AgenT
 - [x] Evidence references with source URI, digest, media type and claim
 - [ ] Evidence issuer identity and formal verification-method registry
 - [ ] Signed event envelopes and key rotation
+- [x] Database-backed API/verifier key creation, listing, expiration and revocation
 - [ ] OAuth/OIDC and organization membership
 - [ ] Rate limiting, quotas and audit export
 - [ ] Native OpenAI Agents SDK, LangGraph, CrewAI, AutoGen and local-runtime adapter recipes
