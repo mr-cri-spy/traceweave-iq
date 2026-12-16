@@ -126,6 +126,7 @@ def create_api_key(
         expires_at=body.expires_at,
     )
     db.add(credential)
+    db.flush()
     record_audit(db, tenant_id, "api_key.created", "api_credential", credential.id, credential.workspace_id, {"name": credential.name, "role": credential.role})
     db.commit()
     db.refresh(credential)
@@ -239,6 +240,7 @@ def create_workspace(
         slug=body.slug,
     )
     db.add(workspace)
+    db.flush()
     record_audit(db, tenant_id, "workspace.created", "workspace", workspace.id, workspace.id, {"slug": workspace.slug})
     try:
         db.commit()
@@ -287,6 +289,7 @@ def upsert_workspace_member(
         db.add(member)
     member.role = body.role
     member.status = body.status
+    db.flush()
     record_audit(db, tenant_id, "workspace_member.upserted", "workspace_member", member.id, workspace_id, {"principal": member.principal, "role": member.role, "status": member.status})
     db.commit()
     db.refresh(member)
