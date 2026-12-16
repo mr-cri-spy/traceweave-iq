@@ -154,5 +154,56 @@ jobs:
           assert integrity.json()["valid"] is True, integrity.text
           assert integrity.json()["event_count"] == writer_count + 2, integrity.text
 
-          print({"database": "postgresql", "concurrent_writers": writer_count, "sequences": sequences, "health": ready.json(), "task_id": task_id, "integrity": integrity.json()})
+          # Simultaneous retries with one identical idempotency key must all
+          # resolve to the same persisted event rather than creating duplicates.
+          retry_count = 8
+          retry_start = Barrier(retry_count)
+          retry_payload = {
+              "event_type": "tool.succeeded",
+              "actor_type": "tool",
+              "actor_id": "concurrent-idempotent-retry",
+              "payload": {"operation": "same-request-retried"},
+              "idempotency_key": "ci-concurrent-idempotent-retry",
+          }
+
+          def retry_same_event(_index):
+              retry_start.wait(timeout=15)
+              return client.post(
+                  f"/v1/tasks/{task_id}/events",
+                  headers=headers,
+                  json=retry_payload,
+              )
+
+          with ThreadPoolExecutor(max_workers=retry_count) as pool:
+              retry_responses = list(pool.map(retry_same_event, range(retry_count)))
+
+          retry_failures = [
+              {"status": response.status_code, "body": response.text}
+              for response in retry_responses
+              if response.status_code != 200
+          ]
+          assert not retry_failures, f"Concurrent idempotent retries failed: {retry_failures}"
+          retry_event_ids = {response.json()["id"] for response in retry_responses}
+          assert len(retry_event_ids) == 1, retry_event_ids
+
+          final_events = client.get(f"/v1/tasks/{task_id}/events?limit=1000", headers=headers)
+          assert final_events.status_code == 200, final_events.text
+          final_sequences = [item["sequence"] for item in final_events.json()]
+          assert final_sequences == list(range(1, writer_count + 4)), final_sequences
+
+          final_integrity = client.get(f"/v1/tasks/{task_id}/integrity", headers=headers)
+          assert final_integrity.status_code == 200, final_integrity.text
+          assert final_integrity.json()["valid"] is True, final_integrity.text
+          assert final_integrity.json()["event_count"] == writer_count + 3, final_integrity.text
+
+          print({
+              "database": "postgresql",
+              "concurrent_writers": writer_count,
+              "concurrent_idempotent_retries": retry_count,
+              "retry_event_ids": sorted(retry_event_ids),
+              "sequences": final_sequences,
+              "health": ready.json(),
+              "task_id": task_id,
+              "integrity": final_integrity.json(),
+          })
           PY
