@@ -13,6 +13,12 @@ depends_on = None
 
 
 def upgrade():
+    # The historical 0001 migration used Base.metadata.create_all(), so on a
+    # fresh install it may already have created this table. Existing installs
+    # that had 0001 applied before this model existed still need the table.
+    bind = op.get_bind()
+    if "api_credentials" in sa.inspect(bind).get_table_names():
+        return
     op.create_table(
         "api_credentials",
         sa.Column("id", sa.String(length=36), primary_key=True),
@@ -33,5 +39,8 @@ def upgrade():
 
 
 def downgrade():
+    bind = op.get_bind()
+    if "api_credentials" not in sa.inspect(bind).get_table_names():
+        return
     op.drop_index("ix_api_credentials_tenant_created", table_name="api_credentials")
     op.drop_table("api_credentials")
