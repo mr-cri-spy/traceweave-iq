@@ -35,6 +35,18 @@ def dashboard_summary(
         .where(TaskEvent.tenant_id == tenant_id)
         .order_by(TaskEvent.occurred_at.desc()).limit(limit)
     ).all()
+    # Aggregate all tenant events; the recent activity limit only controls displayed rows.
+    outcome_rows = db.execute(
+        select(TaskEvent.event_type, func.count(TaskEvent.id))
+        .where(
+            TaskEvent.tenant_id == tenant_id,
+            TaskEvent.event_type.in_(
+                ("outcome.reported", "outcome.verified", "tool.failed", "task.failed")
+            ),
+        )
+        .group_by(TaskEvent.event_type)
+    ).all()
+    outcome_totals = {event_type: count for event_type, count in outcome_rows}
     actors = db.execute(
         select(TaskEvent.actor_type, TaskEvent.actor_id).where(TaskEvent.tenant_id == tenant_id)
         .distinct()
@@ -47,9 +59,9 @@ def dashboard_summary(
         "agent_count": len({(kind, actor) for kind, actor in actors if kind == "agent"}),
         "status_breakdown": {status: count for status, count in status_rows},
         "outcome_counts": {
-            "reported": sum(1 for event, _ in events if event.event_type == "outcome.reported"),
-            "verified": sum(1 for event, _ in events if event.event_type == "outcome.verified"),
-            "failed": sum(1 for event, _ in events if event.event_type in {"tool.failed", "task.failed"}),
+            "reported": outcome_totals.get("outcome.reported", 0),
+            "verified": outcome_totals.get("outcome.verified", 0),
+            "failed": outcome_totals.get("tool.failed", 0) + outcome_totals.get("task.failed", 0),
         },
         "tasks": [{
             "id": task.id, "title": task.title, "status": task.status,

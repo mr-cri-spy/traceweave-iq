@@ -956,6 +956,37 @@ def test_dashboard_summary_is_tenant_scoped_and_bounded(client):
     assert other_summary.json()["task_count"] == 1
 
 
+def test_dashboard_outcome_counts_include_events_outside_recent_activity_limit(client):
+    old_task = client.post("/v1/tasks", headers=auth(), json={"title": "Older verified task"})
+    assert old_task.status_code == 201
+    verified = client.post(
+        f"/v1/tasks/{old_task.json()['id']}/events",
+        headers=auth("verify-token"),
+        json={
+            "event_type": "outcome.verified",
+            "actor_type": "system",
+            "actor_id": "verifier",
+            "payload": {"verification": "artifact_exists"},
+            "evidence": [{
+                "source_uri": "artifact://reports/final.pdf",
+                "sha256": "a" * 64,
+                "claim": "Final report exists",
+            }],
+        },
+    )
+    assert verified.status_code == 200, verified.text
+
+    newer_task = client.post("/v1/tasks", headers=auth(), json={"title": "Newest task"})
+    assert newer_task.status_code == 201
+
+    summary = client.get("/v1/dashboard/summary?limit=1", headers=auth())
+    assert summary.status_code == 200, summary.text
+    data = summary.json()
+    assert len(data["activity"]) == 1
+    assert data["activity"][0]["task_title"] == "Newest task"
+    assert data["outcome_counts"] == {"reported": 0, "verified": 1, "failed": 0}
+
+
 def test_dashboard_page_is_served_without_external_assets(client):
     response = client.get("/dashboard")
     assert response.status_code == 200

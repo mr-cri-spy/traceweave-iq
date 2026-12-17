@@ -23,6 +23,8 @@ AgenTrellis is not an agent runtime, orchestrator, model gateway or generic prom
 - Explicit distinction between reported work and `outcome.verified`.
 - Terminal task-state enforcement.
 - Integrity verification endpoint.
+- Tenant-scoped administrative audit export (JSON/CSV) and stored-chain verification; remote evidence bytes are not fetched or authenticated.
+- Tenant-scoped browser dashboard with a summary API and bounded recent task/activity lists.
 - SQLite local development and PostgreSQL deployment configuration.
 - Docker Compose, Alembic migration scaffold, tests and OpenAPI docs.
 
@@ -124,6 +126,10 @@ For this compose configuration, `.env` must include:
 | POST | `/v1/tasks/{id}/events` | Append event |
 | GET | `/v1/tasks/{id}/events` | Read ordered event history |
 | GET | `/v1/tasks/{id}/integrity` | Verify hash chain |
+| GET | `/v1/admin/audit/export` | Export tenant audit and event integrity metadata (JSON/CSV) |
+| GET | `/v1/admin/audit/verification` | Verify stored task event chains across tenant/workspace scope |
+| GET | `/v1/dashboard/summary` | Tenant-scoped operational metrics and bounded recent activity |
+| GET | `/dashboard` | Browser dashboard (API key remains in page memory only) |
 
 ## A2A task-update ingestion
 
@@ -161,6 +167,7 @@ A small standard-library Python client is available at `agentrellis.client.AgenT
 - `AGENTRELLIS_API_KEYS` grants normal tenant API access. `AGENTRELLIS_VERIFIER_KEYS` is a separate, least-privilege credential class: verifier keys can only append `outcome.verified` for their configured tenant; they cannot create tasks, list/read tenant tasks, or append ordinary agent events.
 - The current bearer-token mapping is a bootstrap auth mechanism, not a complete enterprise IAM system. Workspace membership role records are administrative metadata; they do not authenticate human users or replace OIDC/SSO, which remains future work.
 - Hash chaining detects accidental or unauthorized modification of stored events when the chain is checked. It does not prevent a privileged database operator from rewriting the entire chain. For stronger guarantees, periodically anchor signed chain heads in an external immutable store.
+- Admin audit JSON/CSV export and stored-chain verification are implemented. Verification checks stored event hashes and links only; it does not fetch evidence URI bytes or independently authenticate evidence issuers.
 - Do not expose the API publicly without rate limiting, request-size limits, key rotation and a security review.
 
 ## Roadmap
@@ -180,7 +187,9 @@ A small standard-library Python client is available at `agentrellis.client.AgenT
 - [x] Database-backed API/verifier key creation, listing, expiration and revocation
 - [x] Organization/workspace records and workspace-scoped API keys
 - [ ] OAuth/OIDC and organization membership authentication
-- [ ] Rate limiting, quotas and audit export
+- [x] Admin audit metadata export (JSON/CSV) and stored-chain verification
+- [x] Tenant-scoped agent dashboard and summary API
+- [ ] Distributed rate limiting, tenant quotas and abuse controls
 - [ ] Native OpenAI Agents SDK, LangGraph, CrewAI, AutoGen and local-runtime adapter recipes
 - [ ] Shared project room, agent registry, decision memory and knowledge freshness controls
 - [ ] Load, chaos and security tests
