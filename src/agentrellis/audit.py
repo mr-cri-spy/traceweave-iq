@@ -27,11 +27,10 @@ def _safe_csv_value(value):
     # Spreadsheet programs may trim leading whitespace/control characters
     # before deciding whether a cell is a formula. Prefix an apostrophe when
     # the first meaningful character could start one.
-    probe = value.lstrip("\ufeff").lstrip()
-    if value[:1] in {"\\t", "\\r", "\\n"} or (probe and probe[0] in {"=", "+", "-", "@"}):
+    probe = value.lstrip(chr(0xFEFF)).lstrip()
+    if (value and ord(value[0]) < 32) or (probe and probe[0] in {"=", "+", "-", "@"}):
         return "'" + value
     return value
-
 
 def record_audit(
     db: Session,

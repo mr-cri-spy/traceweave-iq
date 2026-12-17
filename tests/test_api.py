@@ -930,7 +930,7 @@ def test_audit_csv_export_neutralizes_spreadsheet_formula_cells(client):
     import csv
     import io
 
-    malicious_title = ' \\t=HYPERLINK("https://example.invalid","Open")'
+    malicious_title = '  =HYPERLINK("https://example.invalid","Open")'
     task = client.post(
         "/v1/tasks",
         headers=auth(),
@@ -939,7 +939,7 @@ def test_audit_csv_export_neutralizes_spreadsheet_formula_cells(client):
     assert task.status_code == 201, task.text
     task_id = task.json()["id"]
 
-    malicious_actor = "@SUM(1,1)"
+    malicious_actor = chr(9) + "@SUM(1,1)"
     event = client.post(
         f"/v1/tasks/{task_id}/events",
         headers=auth(),
