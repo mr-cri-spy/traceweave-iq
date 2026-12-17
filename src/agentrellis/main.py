@@ -16,6 +16,7 @@ from .security import require_tenant, require_event_identity, require_admin
 from .service import create_task, get_task, append_event, verify_task_chain
 from .otlp import translate_otlp_traces
 from .a2a import translate_a2a_task_update
+from .dashboard import router as dashboard_router
 from .audit import router as audit_router, record_audit
 
 
@@ -96,6 +97,7 @@ class RequestSizeLimitMiddleware:
 
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=262144)
 app.include_router(audit_router)
+app.include_router(dashboard_router)
 
 
 @app.post("/v1/admin/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["identity"])
