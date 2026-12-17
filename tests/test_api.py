@@ -958,7 +958,7 @@ def test_audit_csv_export_neutralizes_spreadsheet_formula_cells(client):
     )
     assert csv_response.status_code == 200, csv_response.text
     rows = list(csv.DictReader(io.StringIO(csv_response.text)))
-    task_row = next(row for row in rows if row["task_id"] == task_id)
+    task_row = next(row for row in rows if row["task_id"] == task_id and row["sequence"] == "2")
 
     # Spreadsheet-dangerous values are prefixed in the CSV, preserving
     # their original contents while forcing spreadsheet text interpretation.
@@ -970,7 +970,7 @@ def test_audit_csv_export_neutralizes_spreadsheet_formula_cells(client):
     assert json_response.status_code == 200, json_response.text
     json_row = next(
         row for row in json_response.json()["records"]
-        if row["record_type"] == "task_event" and row["task_id"] == task_id
+        if row["record_type"] == "task_event" and row["task_id"] == task_id and row["sequence"] == 2
     )
     assert json_row["task_title"] == malicious_title
     assert json_row["actor_id"] == malicious_actor
