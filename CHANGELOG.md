@@ -39,3 +39,8 @@
 - Replaced the write-enabled source-bundle publishing workflow with a read-only validation workflow; it no longer commits or pushes to main.
 - Disabled persisted checkout credentials in the primary CI jobs.
 - Added a release-readiness checklist and corrected distribution documentation to state that PyPI/GHCR publishing workflows are not yet configured.
+
+## Security hardening — unreleased
+
+- Neutralized spreadsheet formula prefixes in CSV audit-export cells while preserving original values in JSON exports and stored records.
+- Added regression coverage for formula-like task titles and actor identifiers in audit CSV exports.

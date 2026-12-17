@@ -926,6 +926,56 @@ def test_admin_audit_export_and_integrity_verification(client):
 
 
 
+def test_audit_csv_export_neutralizes_spreadsheet_formula_cells(client):
+    import csv
+    import io
+
+    malicious_title = '  =HYPERLINK("https://example.invalid","Open")'
+    task = client.post(
+        "/v1/tasks",
+        headers=auth(),
+        json={"title": malicious_title},
+    )
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+
+    malicious_actor = chr(9) + "@SUM(1,1)"
+    event = client.post(
+        f"/v1/tasks/{task_id}/events",
+        headers=auth(),
+        json={
+            "event_type": "agent.started",
+            "actor_type": "agent",
+            "actor_id": malicious_actor,
+            "payload": {},
+        },
+    )
+    assert event.status_code == 200, event.text
+
+    csv_response = client.get(
+        "/v1/admin/audit/export?format=csv",
+        headers=auth("admin-token"),
+    )
+    assert csv_response.status_code == 200, csv_response.text
+    rows = list(csv.DictReader(io.StringIO(csv_response.text)))
+    task_row = next(row for row in rows if row["task_id"] == task_id and row["sequence"] == "2")
+
+    # Spreadsheet-dangerous values are prefixed in the CSV, preserving
+    # their original contents while forcing spreadsheet text interpretation.
+    assert task_row["task_title"] == "'" + malicious_title
+    assert task_row["actor_id"] == "'" + malicious_actor
+
+    # JSON remains a faithful machine-readable export; stored data is untouched.
+    json_response = client.get("/v1/admin/audit/export", headers=auth("admin-token"))
+    assert json_response.status_code == 200, json_response.text
+    json_row = next(
+        row for row in json_response.json()["records"]
+        if row["record_type"] == "task_event" and row["task_id"] == task_id and row["sequence"] == 2
+    )
+    assert json_row["task_title"] == malicious_title
+    assert json_row["actor_id"] == malicious_actor
+
+
 def test_dashboard_summary_is_tenant_scoped_and_bounded(client):
     task = client.post("/v1/tasks", headers=auth(), json={"title": "Tenant A task"})
     assert task.status_code == 201

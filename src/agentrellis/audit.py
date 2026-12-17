@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -15,6 +16,21 @@ from .service import verify_task_chain
 
 router = APIRouter(prefix="/v1/admin/audit", tags=["audit"])
 
+
+def _safe_csv_value(value):
+    """Serialize JSON cells and neutralize spreadsheet formula prefixes."""
+    if isinstance(value, (dict, list)):
+        value = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if not isinstance(value, str):
+        return value
+
+    # Spreadsheet programs may trim leading whitespace/control characters
+    # before deciding whether a cell is a formula. Prefix an apostrophe when
+    # the first meaningful character could start one.
+    probe = value.lstrip(chr(0xFEFF)).lstrip()
+    if (value and ord(value[0]) < 32) or (probe and probe[0] in {"=", "+", "-", "@"}):
+        return "'" + value
+    return value
 
 def record_audit(
     db: Session,
@@ -112,7 +128,7 @@ def export_audit(
         writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         for row in rows:
-            writer.writerow({k: (str(v) if isinstance(v, (dict, list)) else v) for k, v in row.items()})
+            writer.writerow({k: _safe_csv_value(v) for k, v in row.items()})
         return Response(content=output.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": "attachment; filename=agentrellis-audit.csv"})
     return {"count": len(rows), "payloads_included": False, "records": rows}
