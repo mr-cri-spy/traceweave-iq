@@ -204,7 +204,7 @@ ruff check .
 
 ## Project status and production boundary
 
-This is an early developer preview, not a production-certified governance or compliance product. The current release has a tested API MVP, but it does not yet include native integrations for specific agent platforms, OIDC/enterprise IAM, signed event envelopes, external immutable anchoring, mature key rotation, rate limiting, or production-grade operational runbooks. PostgreSQL and Docker deployment still require live environment validation before production use.
+This is an early developer preview, not a production-certified governance or compliance product. The current release has a tested API MVP, but it does not yet include native integrations for specific agent platforms, OIDC/enterprise IAM, signed event envelopes, external immutable anchoring, mature key rotation, rate limiting, or production-grade operational runbooks. PostgreSQL and Docker deployment still require live environment validation before production use. See the release-readiness checklist in docs/release-readiness.md for repository, distribution and production gates.
 
 ## License
 

@@ -18,7 +18,7 @@
 - Kept remote A2A completion at `outcome.reported`; verification remains restricted to the independent verifier credential.
 - Added optional MCP stdio tools with ordinary agent credentials and no verifier capability.
 - Enforced request-size limits for both Content-Length and streamed request bodies.
-- Added deployment guidance and GitHub Release automation for PyPI Trusted Publishing and GHCR container publication.
+- Added deployment guidance for a future PyPI Trusted Publishing and GHCR release process; no package/container publishing workflow is currently present.
 - Expanded CI to compile, test, lint and build the Python wheel; expanded tests for ingestion, batch rollback, A2A mapping and timestamp validation.
 
 - Added a portable Agent Skill for connecting MCP-compatible agents to AgenTrellis.
@@ -33,3 +33,9 @@
 
 ### Fixed
 - Dashboard outcome totals now aggregate the full tenant event history rather than only the visible recent-activity page.
+
+## Repository hardening — unreleased
+
+- Replaced the write-enabled source-bundle publishing workflow with a read-only validation workflow; it no longer commits or pushes to main.
+- Disabled persisted checkout credentials in the primary CI jobs.
+- Added a release-readiness checklist and corrected distribution documentation to state that PyPI/GHCR publishing workflows are not yet configured.
