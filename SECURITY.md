@@ -13,4 +13,5 @@ Please do not open a public issue for an exploitable vulnerability. Contact main
 - Event history is append-only through the API and hash chained.
 - Hash chaining is tamper-evident, not a substitute for external immutable anchoring.
 - Admin audit export and stored-chain verification are implemented, but do not authenticate remote evidence or protect against privileged database rewriting.
+- CSV audit exports neutralize formula-like text values from user-controlled fields; JSON exports preserve original values.
 - TLS, key rotation, rate limiting, OIDC, tested backups/restores and an independent security review are required before sensitive production use.
