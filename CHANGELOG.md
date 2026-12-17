@@ -28,3 +28,8 @@
 ### Added
 - Multi-agent product vision covering shared project rooms, agent rosters, permission-aware context, tenant-controlled knowledge relationships, approval gates and transparent reliability metrics.
 - Runnable SDK example showing two independent agents recording a shared task and handoff.
+- Added tenant-scoped administrative audit export (JSON/CSV) and stored event-chain verification.
+- Added a tenant-scoped operational dashboard with bounded recent activity and task summaries.
+
+### Fixed
+- Dashboard outcome totals now aggregate the full tenant event history rather than only the visible recent-activity page.
