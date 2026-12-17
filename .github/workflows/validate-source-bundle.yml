@@ -1,0 +1,81 @@
+name: Validate source bundle
+
+on:
+  pull_request:
+    paths:
+      - agentrellis-source.tar.xz
+  push:
+    branches: [main]
+    paths:
+      - agentrellis-source.tar.xz
+
+# The archive contains executable source and tests. It must never receive a write token.
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate and extract source bundle
+        run: |
+          python - <<'PY'
+          import pathlib
+          import tarfile
+
+          archive_path = pathlib.Path("agentrellis-source.tar.xz")
+          if not archive_path.is_file():
+              raise SystemExit("Source archive is missing")
+
+          destination = pathlib.Path(__import__("os").environ["RUNNER_TEMP"]) / "agentrellis-source"
+          destination.mkdir(parents=True, exist_ok=True)
+
+          with tarfile.open(archive_path, "r:xz") as bundle:
+              members = bundle.getmembers()
+              if not members:
+                  raise SystemExit("Source archive is empty")
+              for member in members:
+                  path = pathlib.PurePosixPath(member.name)
+                  if (
+                      path.is_absolute()
+                      or ".." in path.parts
+                      or not path.parts
+                      or path.parts[0] != "project"
+                  ):
+                      raise SystemExit(f"Unsafe archive path: {member.name}")
+                  if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+                      raise SystemExit(f"Unsupported archive entry: {member.name}")
+              bundle.extractall(destination, filter="data")
+
+          source = destination / "project"
+          required = [
+              "pyproject.toml",
+              "README.md",
+              "src/agentrellis/main.py",
+              "tests/test_api.py",
+              "migrations/env.py",
+          ]
+          missing = [name for name in required if not (source / name).is_file()]
+          if missing:
+              raise SystemExit(f"Source archive is incomplete: {missing}")
+          PY
+      - name: Install package and development dependencies
+        run: |
+          cd "$RUNNER_TEMP/agentrellis-source/project"
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Compile source
+        run: cd "$RUNNER_TEMP/agentrellis-source/project" && python -m compileall -q src tests examples migrations
+      - name: Run tests
+        run: cd "$RUNNER_TEMP/agentrellis-source/project" && pytest
+      - name: Lint
+        run: cd "$RUNNER_TEMP/agentrellis-source/project" && ruff check . --select E4,E7,E9,F
+      - name: Build wheel
+        run: cd "$RUNNER_TEMP/agentrellis-source/project" && python -m build --wheel
