@@ -923,3 +923,43 @@ def test_admin_audit_export_and_integrity_verification(client):
         "/v1/admin/audit/export",
         headers=auth("other-admin-token"),
     ).json()["count"] == 0
+
+
+
+def test_dashboard_summary_is_tenant_scoped_and_bounded(client):
+    task = client.post("/v1/tasks", headers=auth(), json={"title": "Tenant A task"})
+    assert task.status_code == 201
+    task_id = task.json()["id"]
+    event = client.post(
+        f"/v1/tasks/{task_id}/events",
+        headers=auth(),
+        json={"event_type": "agent.started", "actor_type": "agent", "actor_id": "worker-1"},
+    )
+    assert event.status_code == 200
+
+    other_task = client.post(
+        "/v1/tasks", headers=auth("other-token"), json={"title": "Tenant B private task"}
+    )
+    assert other_task.status_code == 201
+
+    summary = client.get("/v1/dashboard/summary?limit=10", headers=auth())
+    assert summary.status_code == 200, summary.text
+    data = summary.json()
+    assert data["task_count"] == 1
+    assert data["event_count"] == 2
+    assert data["agent_count"] == 1
+    assert data["tasks"][0]["title"] == "Tenant A task"
+    assert all(item["task_title"] != "Tenant B private task" for item in data["activity"])
+
+    other_summary = client.get("/v1/dashboard/summary", headers=auth("other-token"))
+    assert other_summary.status_code == 200
+    assert other_summary.json()["task_count"] == 1
+
+
+def test_dashboard_page_is_served_without_external_assets(client):
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "AgenTrellis IQ" in response.text
+    assert "localStorage" not in response.text
+    assert "sessionStorage" not in response.text
+    assert "textContent" in response.text
