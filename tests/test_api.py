@@ -867,3 +867,59 @@ def test_organization_and_workspace_admin_boundaries(client):
         f"/v1/admin/workspaces/{workspace['id']}/members",
         headers=auth("other-admin-token"),
     ).status_code == 404
+
+
+
+def test_admin_audit_export_and_integrity_verification(client):
+    organization = client.post(
+        "/v1/admin/organization",
+        headers=auth("admin-token"),
+        json={"name": "Audit Tenant", "slug": "audit-tenant"},
+    )
+    assert organization.status_code == 201, organization.text
+
+    task = client.post("/v1/tasks", headers=auth(), json={"title": "Audited task"})
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+    event = client.post(
+        f"/v1/tasks/{task_id}/events",
+        headers=auth(),
+        json={
+            "event_type": "agent.started",
+            "actor_type": "agent",
+            "actor_id": "agent-a",
+            "payload": {"private_note": "must-not-export"},
+            "evidence": [],
+        },
+    )
+    assert event.status_code == 200, event.text
+
+    exported = client.get("/v1/admin/audit/export", headers=auth("admin-token"))
+    assert exported.status_code == 200, exported.text
+    body = exported.json()
+    assert body["payloads_included"] is False
+    assert any(row["action"] == "organization.created" for row in body["records"])
+    event_rows = [row for row in body["records"] if row["record_type"] == "task_event"]
+    assert event_rows
+    assert "payload" not in event_rows[0]
+    assert "must-not-export" not in exported.text
+
+    csv_export = client.get(
+        "/v1/admin/audit/export?format=csv",
+        headers=auth("admin-token"),
+    )
+    assert csv_export.status_code == 200
+    assert "event_hash" in csv_export.text
+
+    verification = client.get(
+        "/v1/admin/audit/verification",
+        headers=auth("admin-token"),
+    )
+    assert verification.status_code == 200, verification.text
+    assert verification.json()["valid"] is True
+    assert verification.json()["evidence_bytes_fetched"] is False
+
+    assert client.get(
+        "/v1/admin/audit/export",
+        headers=auth("other-admin-token"),
+    ).json()["count"] == 0
