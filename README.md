@@ -12,6 +12,8 @@ AgenTrellis is not an agent runtime, orchestrator, model gateway or generic prom
 
 ## Current MVP capabilities
 
+See [project rooms](docs/project-rooms.md) for scoped memory, preflight checks, replay, routing, connectors and retry policies.
+
 - Tenant-scoped bearer-token authentication, with bootstrap credentials and database-backed revocable API/verifier keys.
 - Organization and workspace administration with workspace-scoped credentials and membership role records.
 - Task creation and tenant-isolated retrieval.

@@ -74,3 +74,25 @@ class AgenTrellisClient:
 
     def verify_integrity(self, task_id: str) -> dict:
         return self._request("GET", f"/v1/tasks/{task_id}/integrity")
+
+    def room(self) -> dict:
+        return self._request("GET", "/v1/room")
+
+    def recall(self, topic: str | None = None, offset: int = 0) -> dict:
+        from urllib.parse import urlencode
+        params = {"offset": offset}
+        if topic is not None:
+            params["topic"] = topic
+        return self._request("GET", "/v1/room/memory?" + urlencode(params))
+
+    def room_check(self, check: str, topic: str) -> dict:
+        from urllib.parse import urlencode
+
+        if check not in {"warnings", "conflicts", "route"}:
+            raise ValueError("Unknown room check")
+        query = urlencode({"skill" if check == "route" else "topic": topic})
+        return self._request("GET", f"/v1/room/{check}?{query}")
+
+    def replay(self, task_id: str, through: int | None = None) -> dict:
+        path = f"/v1/room/replay/{uuid.UUID(task_id)}"
+        return self._request("GET", path if through is None else f"{path}?through={int(through)}")

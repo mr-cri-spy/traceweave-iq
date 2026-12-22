@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
-from .models import Task, TaskEvent
+from .models import Task, TaskEvent, Workspace
 from .schemas import EventCreate
 
 
@@ -75,6 +75,10 @@ def append_event(db: Session, tenant_id: str, task: Task, data: EventCreate) -> 
         raise ValueError("Task not found")
 
     task = locked_task
+    if data.event_type == "memory.recorded" and db.scalar(
+        select(Workspace.id).where(Workspace.tenant_id == tenant_id, Workspace.project_goal.is_not(None))
+    ) is None:
+        raise ValueError("Memory requires a dedicated project room")
     fingerprint = _idempotency_fingerprint(data)
     if data.idempotency_key:
         existing = db.scalar(select(TaskEvent).where(
@@ -94,19 +98,7 @@ def append_event(db: Session, tenant_id: str, task: Task, data: EventCreate) -> 
         TaskEvent.task_id == task.id
     ).order_by(TaskEvent.sequence.desc()).limit(1)) or GENESIS_HASH
 
-    next_status = task.status
-    if data.event_type in {"agent.started", "tool.started"}:
-        next_status = "running"
-    elif data.event_type == "approval.requested":
-        next_status = "waiting_approval"
-    elif data.event_type in {"approval.granted", "tool.succeeded", "artifact.created", "agent.handoff"}:
-        next_status = "running"
-    elif data.event_type == "outcome.verified":
-        next_status = "completed"
-    elif data.event_type == "task.failed":
-        next_status = "failed"
-    elif data.event_type == "task.cancelled":
-        next_status = "cancelled"
+    next_status = transition(task.status, data.event_type)
 
     event_id = str(uuid.uuid4())
     occurred_at = (data.occurred_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -181,3 +173,20 @@ def verify_task_chain(db: Session, tenant_id: str, task_id: str) -> dict:
         "first_invalid_sequence": None,
         "message": "All event hashes and sequence links are valid",
     }
+
+
+def transition(status: str, event_type: str) -> str:
+    next_status = status
+    if event_type in {"agent.started", "tool.started"}:
+        next_status = "running"
+    elif event_type == "approval.requested":
+        next_status = "waiting_approval"
+    elif event_type in {"approval.granted", "tool.succeeded", "artifact.created", "agent.handoff"}:
+        next_status = "running"
+    elif event_type == "outcome.verified":
+        next_status = "completed"
+    elif event_type == "task.failed":
+        next_status = "failed"
+    elif event_type == "task.cancelled":
+        next_status = "cancelled"
+    return next_status
