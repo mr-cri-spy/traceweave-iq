@@ -90,3 +90,21 @@ Use a unique ID per logical operation. The synchronous helper rechecks task stat
 before each attempt, logs tool events and backs off between attempts. It does
 not reopen failed tasks, guarantee exactly-once execution, monitor a queue or
 replace host authorization. A status check cannot prevent concurrent changes.
+
+## Dashboard
+
+Open `/dashboard` on the IQ server. Select **Explore sample room** for a local
+walkthrough using fictional data. Connect with an ordinary room key over HTTPS
+or localhost for real data. The dashboard keeps the key in page memory until
+disconnect or reload. Use a trusted device. Ordinary keys retain their API write
+permissions even though the dashboard only reads data.
+
+- **Overview** shows workspace totals, the 25 most recently updated tasks and
+  12 recent events. Filter by status or enable a 30-second refresh of the active
+  view. Ordinary tenant keys retain this overview without the room features.
+- **Agents** sorts the sample by verified count, verification rate, tool success
+  or failures. Agent IDs indicate recorded participation, not current availability.
+- **Memory** filters by exact topic and pages through 20 notes at a time.
+  Open a source to start replay at its recorded sequence.
+- **Replay** checks the recorded chain and displays up to 30 events ending at
+  the slider position. It never re-executes an action.

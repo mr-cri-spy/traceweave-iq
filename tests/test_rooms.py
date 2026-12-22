@@ -273,3 +273,18 @@ def test_mcp_connected_to_api(client, rooms, monkeypatch):
     assert mcp_server.recall("db/v2")["notes"][0]["source_task"] == tid
     assert mcp_server.preflight("db/v2", "sql")["warnings"]["review_before_start"]
     assert mcp_server.replay_task(tid)["through"] == 2
+
+
+def test_dashboard_room_assets(client):
+    import re
+
+    first = client.get("/dashboard")
+    second = client.get("/dashboard")
+    assert first.headers["cache-control"] == "no-store"
+    nonce = re.search(r'<script nonce="([^"]+)"', first.text).group(1)
+    assert nonce not in second.text
+    assert f"script-src 'nonce-{nonce}'" in first.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in first.headers["content-security-policy"]
+    assert "innerHTML" not in first.text
+    assert "room/replay/" in first.text and "room/memory?" in first.text
+    assert "room/scores" in first.text and "Explore sample room" in first.text
