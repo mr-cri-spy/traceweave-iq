@@ -76,68 +76,18 @@ def dashboard_summary(
     }
 
 
-DASHBOARD_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgenTrellis IQ · Agent dashboard</title>
-<style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#131b30;--line:#26334e;--muted:#91a0bb;--text:#edf2ff;--accent:#8b9cff}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#17264a 0,#0b1020 55%);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,sans-serif}
-main{max-width:1180px;margin:auto;padding:36px 22px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-h1{font-size:26px;margin:0;letter-spacing:-.04em}h2{font-size:16px;margin:0 0 16px}.sub,.muted{color:var(--muted)}
-.connect{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}.connect input{min-width:260px;flex:1;background:#0d1528;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px}
-button{background:var(--accent);color:#081020;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.panel,.stat{background:linear-gradient(145deg,#17213a,#11192c);border:1px solid var(--line);border-radius:16px;padding:18px}
-.stat strong{display:block;font-size:28px;letter-spacing:-.04em}.stat span{color:var(--muted);font-size:13px}
-.columns{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;margin-top:14px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:600}
-.pill{display:inline-block;border:1px solid #344466;border-radius:20px;padding:2px 8px;color:#c5d0ff;font-size:12px}
-#message{min-height:22px;color:var(--muted)}.empty{padding:22px 0;color:var(--muted)}
-@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}
-@media(max-width:440px){main{padding:22px 14px}.grid{gap:8px}.stat,.panel{padding:13px}.stat strong{font-size:23px}}
-</style></head><body><main>
-<header><div><h1>AgenTrellis IQ</h1><div class="sub">Agent operations · tenant workspace</div></div><div class="pill" id="connection">Disconnected</div></header>
-<div class="connect"><input id="token" type="password" autocomplete="off" placeholder="Paste API bearer key" aria-label="API bearer key"><button id="connect">Connect</button></div>
-<div id="message" role="status">Your key stays in this page's memory and is not saved to browser storage.</div>
-<section class="grid" aria-label="Key metrics">
-<div class="stat"><span>Tasks</span><strong id="tasks">—</strong></div><div class="stat"><span>Events</span><strong id="events">—</strong></div>
-<div class="stat"><span>Agents</span><strong id="agents">—</strong></div><div class="stat"><span>Verified outcomes</span><strong id="verified">—</strong></div>
-</section>
-<section class="columns">
-<div class="panel"><h2>Recent task activity</h2><div class="tablewrap"><table><thead><tr><th>Event</th><th>Task</th><th>Actor</th><th>Time</th></tr></thead><tbody id="activity"></tbody></table></div><div id="activityEmpty" class="empty">Connect to load activity.</div></div>
-<div class="panel"><h2>Tasks</h2><div class="tablewrap"><table><thead><tr><th>Task</th><th>Status</th><th>Updated</th></tr></thead><tbody id="taskRows"></tbody></table></div><div id="taskEmpty" class="empty">No task data yet.</div></div>
-</section></main>
-<script>
-(() => {
- let bearer = "";
- const el = id => document.getElementById(id);
- const addCell = (row, value) => { const cell=document.createElement("td"); cell.textContent=String(value ?? "—"); row.appendChild(cell); };
- const stamp = value => value ? new Date(value).toLocaleString() : "—";
- async function load() {
-   el("message").textContent="Loading tenant summary…";
-   try {
-     const response=await fetch("/v1/dashboard/summary",{headers:{Authorization:"Bearer "+bearer}});
-     if(!response.ok) throw new Error(response.status===401?"Invalid or expired API key.":"Dashboard request failed ("+response.status+").");
-     const data=await response.json();
-     el("tasks").textContent=data.task_count; el("events").textContent=data.event_count;
-     el("agents").textContent=data.agent_count; el("verified").textContent=data.outcome_counts.verified;
-     el("activity").replaceChildren(); el("taskRows").replaceChildren();
-     for(const item of data.activity) {
-       const row=document.createElement("tr"); addCell(row,item.event_type); addCell(row,item.task_title);
-       addCell(row,item.actor_id); addCell(row,stamp(item.occurred_at)); el("activity").appendChild(row);
-     }
-     for(const item of data.tasks) {
-       const row=document.createElement("tr"); addCell(row,item.title); addCell(row,item.status);
-       addCell(row,stamp(item.updated_at)); el("taskRows").appendChild(row);
-     }
-     el("activityEmpty").hidden=data.activity.length>0; el("taskEmpty").hidden=data.tasks.length>0;
-     el("connection").textContent="Connected · "+data.tenant_id; el("message").textContent="Updated "+stamp(data.generated_at);
-   } catch(error) { el("connection").textContent="Disconnected"; el("message").textContent=error.message; }
- }
- el("connect").addEventListener("click",()=>{bearer=el("token").value.trim(); if(bearer) load();});
- el("token").addEventListener("keydown",event=>{if(event.key==="Enter") el("connect").click();});
-})();
-</script></body></html>"""
-
-
 @router.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
 def dashboard_page():
-    return HTMLResponse(DASHBOARD_HTML)
+    from importlib.resources import files
+    from secrets import token_urlsafe
+
+    nonce = token_urlsafe(24)
+    page = files("agentrellis").joinpath("dashboard.html").read_text(encoding="utf-8")
+    return HTMLResponse(page.replace("__NONCE__", nonce), headers={
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": (
+            f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        ),
+    })

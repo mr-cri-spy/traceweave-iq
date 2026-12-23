@@ -16,6 +16,7 @@ from .security import require_tenant, require_event_identity, require_admin
 from .service import create_task, get_task, append_event, verify_task_chain
 from .otlp import translate_otlp_traces
 from .a2a import translate_a2a_task_update
+from .rooms import router as room_router
 from .dashboard import router as dashboard_router
 from .audit import router as audit_router, record_audit
 
@@ -98,6 +99,7 @@ class RequestSizeLimitMiddleware:
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=262144)
 app.include_router(audit_router)
 app.include_router(dashboard_router)
+app.include_router(room_router)
 
 
 @app.post("/v1/admin/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["identity"])
@@ -238,6 +240,7 @@ def create_workspace(
     workspace = Workspace(
         organization_id=organization.id,
         tenant_id="ws_" + secrets.token_hex(24),
+        project_goal=body.project_goal,
         name=body.name,
         slug=body.slug,
     )

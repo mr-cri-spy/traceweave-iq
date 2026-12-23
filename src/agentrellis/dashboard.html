@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgenTrellis IQ · Control dashboard</title>
+    <style nonce="__NONCE__">
+      :root {
+        --ink: #18283b;
+        --sub: #53657b;
+        --line: #dce3e9;
+        --green: #006758;
+        --mint: #d8f6eb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        color: var(--ink);
+        background: #f3f6f8;
+      }
+      main,
+      header {
+        max-width: 1210px;
+        margin: auto;
+        padding: 0 4%;
+      }
+      header,
+      .row,
+      nav,
+      form,
+      .entry {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header,
+      .row,
+      .entry {
+        justify-content: space-between;
+      }
+      header {
+        min-height: 72px;
+        padding-block: 14px;
+      }
+      .top {
+        background: #132539;
+        color: white;
+      }
+      .brand {
+        font-size: 18px;
+        font-weight: 680;
+        letter-spacing: -0.5px;
+      }
+      .brand b {
+        color: #78edd0;
+      }
+      .logo {
+        display: inline-block;
+        transform: rotate(45deg);
+        width: 17px;
+        height: 17px;
+        margin: 0 13px 0 3px;
+        border: 4px double #78edd0;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(25px, 4vw, 36px);
+        letter-spacing: -1px;
+        line-height: 1.2;
+        margin: 8px 0;
+      }
+      h2 {
+        font-size: 17px;
+        letter-spacing: -0.35px;
+      }
+      p,
+      small,
+      .quiet {
+        color: var(--sub);
+      }
+      small {
+        font-size: 12px;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        border-radius: 8px;
+        border: 1px solid #bbc9d3;
+        padding: 9px 14px;
+        background: white;
+        color: var(--ink);
+        max-width: 100%;
+      }
+      button {
+        font-weight: 620;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #288777;
+        background: #edf9f6;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button.primary {
+        background: var(--green);
+        color: white;
+        border-color: transparent;
+      }
+      button.primary:hover {
+        background: #004e42;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #459eda;
+        outline-offset: 2px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .panel {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        padding: 22px;
+        min-width: 0;
+        box-shadow: 0 2px 4px #1231;
+      }
+      #login {
+        max-width: 560px;
+        margin: 10vh auto;
+        padding: clamp(22px, 5vw, 42px);
+      }
+      #login form {
+        margin: 24px 0 12px;
+      }
+      #token {
+        flex: 1;
+        min-width: 0;
+      }
+      .tag {
+        font: 700 11px/1.6 system-ui;
+        letter-spacing: 1.6px;
+        text-transform: uppercase;
+        color: var(--green);
+      }
+      #identity {
+        color: #94f6d8;
+        font-weight: 600;
+      }
+      .intro {
+        margin: 30px 0 22px;
+      }
+      nav {
+        gap: 20px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 20px;
+      }
+      nav button {
+        background: transparent;
+        padding: 12px 1px;
+        border: none;
+        border-bottom: 3px solid transparent;
+        border-radius: 0;
+        color: var(--sub);
+      }
+      nav button[aria-pressed="true"] {
+        border-color: var(--green);
+        color: var(--green);
+      }
+      .cards,
+      .split {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin: 16px 0;
+      }
+      .cards strong {
+        display: block;
+        font-size: 30px;
+        line-height: 1.3;
+        font-variant-numeric: tabular-nums;
+      }
+      .cards .panel:first-child {
+        background: #123e40;
+        color: white;
+      }
+      .cards .panel:first-child p {
+        color: #b7f4e5;
+      }
+      .split {
+        grid-template-columns: 1.3fr 1fr;
+      }
+      .entry {
+        padding: 15px 0;
+        border-top: 1px solid var(--line);
+        margin-top: 12px;
+      }
+      .entry + .entry {
+        margin: 0;
+      }
+      .body {
+        flex: 1;
+        min-width: 110px;
+      }
+      strong,
+      small,
+      p,
+      h1,
+      h2,
+      td {
+        overflow-wrap: anywhere;
+      }
+      .pill {
+        background: #e9eff6;
+        border-radius: 16px;
+        font-size: 12px;
+        padding: 4px 10px;
+        color: #34516e;
+      }
+      .completed,
+      .verified {
+        color: #00604e;
+        background: var(--mint);
+      }
+      .failed,
+      #error {
+        background: #fce8e4;
+        color: #982d20;
+      }
+      .waiting_approval {
+        background: #fff1ce;
+        color: #855412;
+      }
+      .running {
+        background: #e2ecff;
+        color: #2b51a0;
+      }
+      #error {
+        padding: 12px;
+        border-radius: 8px;
+        margin-block: 14px;
+      }
+      #error:empty {
+        display: none;
+      }
+      .scroller {
+        overflow: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        white-space: nowrap;
+        margin-top: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      td,
+      th {
+        padding: 15px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      td:first-child {
+        white-space: normal;
+        min-width: 120px;
+      }
+      th {
+        font-size: 12px;
+        color: var(--sub);
+        background: #f6f9fb;
+      }
+      progress {
+        width: 80px;
+        accent-color: var(--green);
+        vertical-align: middle;
+        margin-right: 10px;
+      }
+      dialog {
+        color: inherit;
+        border: none;
+        border-radius: 18px;
+        padding: 24px;
+        width: min(580px, 95vw);
+        max-height: 85vh;
+      }
+      dialog::backdrop {
+        background: #10233999;
+      }
+      #steps {
+        max-height: 40vh;
+        overflow: auto;
+      }
+      #steps .entry:last-child {
+        background: #e8f8f4;
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--green);
+      }
+      footer {
+        margin: 20px 0 40px;
+      }
+      #memory form {
+        margin: 18px 0;
+      }
+      #notes p {
+        white-space: pre-wrap;
+        margin: 5px 0;
+      }
+      @media (max-width: 760px) {
+        .cards {
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .split {
+          grid-template-columns: 1fr;
+        }
+        .panel {
+          padding: 15px;
+        }
+        nav {
+          gap: 13px;
+        }
+        #login form {
+          display: grid;
+        }
+        .intro {
+          margin: 20px 0;
+        }
+        header {
+          gap: 6px;
+        }
+        .entry {
+          gap: 7px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <header>
+        <div class="brand"><span class="logo"></span>AgenTrellis <b>IQ</b></div>
+        <div class="row"><span id="identity"></span><button id="exit" hidden>Disconnect</button></div>
+      </header>
+    </div>
+    <main>
+      <div id="error" role="alert"></div>
+      <section id="login" class="panel">
+        <div class="tag">Control dashboard</div>
+        <h1>Open your workspace</h1>
+        <p>Review agent performance, trace decisions and replay recorded work.</p>
+        <form id="auth">
+          <label for="token">API key</label
+          ><input
+            id="token"
+            type="password"
+            autocomplete="off"
+            required
+            placeholder="Room or tenant key"
+          /><button class="primary">Connect</button>
+        </form>
+        <small>Use an ordinary API key. Disconnect or reload to clear it.</small>
+        <div class="entry">
+          <span>Exploring IQ?</span><button id="sample">Explore sample room →</button>
+        </div>
+      </section>
+      <div id="app" hidden>
+        <div class="row intro">
+          <div class="body">
+            <div class="tag" id="scope"></div>
+            <h1 id="name"></h1>
+            <p id="goal"></p>
+          </div>
+          <div class="row" id="controls">
+            <label><input type="checkbox" id="auto" /> Every 30s</label
+            ><button id="refresh">↻ Refresh</button>
+          </div>
+        </div>
+        <nav aria-label="Dashboard views">
+          <button data-page="overview">Overview</button><button data-page="agents">Agents</button
+          ><button data-page="memory">Memory</button>
+        </nav>
+        <section id="overview">
+          <div id="counts" class="cards"></div>
+          <div class="split">
+            <div class="panel">
+              <div class="row">
+                <h2>Recent tasks</h2>
+                <select id="filter" aria-label="Filter task status">
+                  <option value="">All states</option>
+                </select>
+              </div>
+              <div id="tasks"></div>
+            </div>
+            <div class="panel">
+              <h2>Agent activity</h2>
+              <div id="events"></div>
+            </div>
+          </div>
+        </section>
+        <section id="agents" class="panel" hidden>
+          <div class="row">
+            <h2>Agent performance</h2>
+            <select id="sort" aria-label="Sort agents">
+              <option value="verified">Most verified</option>
+              <option value="verification_pct">Verification rate</option>
+              <option value="tool_success_pct">Tool success</option>
+              <option value="failed">Most failures</option>
+            </select>
+          </div>
+          <p id="sampleSize"></p>
+          <div class="scroller">
+            <table>
+              <thead>
+                <tr>
+                  <th>Agent</th>
+                  <th>Open</th>
+                  <th>Verified</th>
+                  <th>Failed</th>
+                  <th>Verification rate</th>
+                  <th>Tool success</th>
+                  <th>Reported cost</th>
+                </tr>
+              </thead>
+              <tbody id="scores"></tbody>
+            </table>
+          </div>
+          <footer class="quiet">
+            Rates use verified and failed tasks or successful and failed tool calls. A dash indicates
+            missing data. Agent names and costs are self-reported.
+          </footer>
+        </section>
+        <section id="memory" class="panel" hidden>
+          <h2>Shared memory</h2>
+          <p>Review notes as unverified statements. Open the source to see the recorded steps.</p>
+          <form id="query">
+            <input
+              id="topic"
+              aria-label="Exact topic"
+              maxlength="120"
+              placeholder="Exact topic, e.g. release"
+            /><button class="primary">Search</button><button type="button" id="clear">Clear</button>
+          </form>
+          <div id="notes"></div>
+          <div class="row">
+            <button id="prev">Previous</button><span id="page"></span><button id="next">Next</button>
+          </div>
+        </section>
+        <footer><small id="updated" role="status"></small></footer>
+      </div>
+      <dialog id="replay" aria-labelledby="title">
+        <div class="row">
+          <div class="tag">Task replay</div>
+          <button id="close">Close</button>
+        </div>
+        <h2 id="title"></h2>
+        <p id="step"></p>
+        <input id="range" type="range" min="1" aria-label="Replay through sequence" />
+        <div id="steps"></div>
+      </dialog>
+    </main>
+    <script nonce="__NONCE__">
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const node = (tag, text, cls = "") => {
+        const n = document.createElement(tag);
+        n.textContent = text;
+        n.className = cls;
+        return n;
+      };
+      const words = (s) => s.replace(/[._]/g, " ");
+      const stamp = (s) => new Date(/(Z|[+-]\d\d:\d\d)$/.test(s) ? s : s + "Z").toLocaleString();
+      const row = (...items) => {
+        const n = node("div", "", "entry");
+        n.append(...items);
+        return n;
+      };
+      function body(title, sub) {
+        const n = node("div", "", "body");
+        n.append(node("strong", title), node("p", sub));
+        return n;
+      }
+      let key = "",
+        demo = false,
+        epoch = 0,
+        session,
+        room,
+        summary,
+        scores,
+        view = "overview",
+        topic = "",
+        offset = 0,
+        replayID = 0;
+      const pages = ["overview", "agents", "memory"];
+      const buttons = document.querySelectorAll("[data-page]");
+      function reset(message = "") {
+        epoch++;
+        replayID++;
+        session?.abort();
+        session = new AbortController();
+        key = "";
+        demo = false;
+        room = summary = scores = null;
+        topic = "";
+        offset = 0;
+        $("token").value = $("topic").value = "";
+        $("auto").checked = false;
+        $("replay").close();
+        $("app").hidden = $("exit").hidden = true;
+        $("login").hidden = false;
+        for (const id of "identity name goal counts tasks events notes scores sampleSize steps step title updated page scope".split(
+          " ",
+        ))
+          $(id).replaceChildren();
+        $("filter").length = 1;
+        $("error").textContent = message;
+      }
+      async function api(path, optional = false) {
+        const requestSession = session;
+        const res = await fetch("/v1/" + path, {
+          headers: { Authorization: "Bearer " + key },
+          cache: "no-store",
+          redirect: "error",
+          signal: session.signal,
+        });
+        if (requestSession !== session) throw Error();
+        if (res.status === 404 && optional) return null;
+        if (res.status === 401 || res.status === 403) {
+          reset("Access denied. Connect with a valid API key.");
+          throw Error();
+        }
+        if (!res.ok)
+          throw Error(
+            res.status === 409
+              ? "Replay blocked. The recorded chain failed validation."
+              : res.status === 422
+                ? "The request exceeds the available analysis or history limits."
+                : "Request failed (" + res.status + ").",
+          );
+        return res.json();
+      }
+      function sampleData() {
+        const agents = ["Atlas", "Cedar", "Nova"];
+        const titles = [
+          "Run release checks",
+          "Review access policy",
+          "Publish build report",
+          "Validate import schema",
+          "Compare staging results",
+          "Prepare handoff",
+        ];
+        const states = ["running", "waiting_approval", "completed", "failed", "completed", "running"];
+        const tasks = titles.map((title, i) => ({ title, status: states[i], id: String(i) }));
+        const history = tasks.map((t, i) =>
+          [
+            "task.created",
+            "agent.started",
+            [
+              "tool.started",
+              "approval.requested",
+              "outcome.verified",
+              "task.failed",
+              "outcome.verified",
+              "memory.recorded",
+            ][i],
+          ].map((event_type, j) => ({
+            event: event_type,
+            event_type,
+            actor: j === 0 ? "System" : event_type === "outcome.verified" ? "Verifier" : agents[i % 3],
+            sequence: j + 1,
+            status: ["pending", "running", t.status][j],
+            task_id: t.id,
+            task_title: t.title,
+            evidence_count: +(event_type === "outcome.verified"),
+          })),
+        );
+        const activity = history.map((h, i) => ({
+          ...h[2],
+          actor_id: h[2].actor,
+          occurred_at: new Date(Date.now() - 60000 * (i * 4 + 1)).toISOString(),
+        }));
+        const notes = [
+          {
+            source_task: "5",
+            sequence: 3,
+            author: "Nova",
+            recorded_at: activity[5].occurred_at,
+            note: {
+              kind: "handoff",
+              topic: "release",
+              text: "Check the wheel in a clean environment before publishing.",
+            },
+          },
+        ];
+        return {
+          history,
+          notes,
+          tasks,
+          activity,
+          task_count: 6,
+          event_count: 18,
+          agent_count: 3,
+          status_breakdown: { completed: 2 },
+          scores: {
+            tasks_sampled: 6,
+            agents: agents.map((agent, i) => ({
+              agent,
+              open: 1,
+              verified: i ? 1 : 0,
+              failed: i ? 0 : 1,
+              verification_pct: i ? 100 : 0,
+              cost_samples: 0,
+              tool_success_pct: null,
+            })),
+          },
+        };
+      }
+      function renderOverview() {
+        $("counts").replaceChildren();
+        for (const [label, count] of [
+          ["Total tasks", summary.task_count],
+          ["Agent IDs", summary.agent_count],
+          ["Verified tasks", summary.status_breakdown.completed || 0],
+          ["Events", summary.event_count],
+        ]) {
+          const panel = node("div", "", "panel");
+          panel.append(node("p", label), node("strong", count));
+          $("counts").append(panel);
+        }
+        const old = $("filter").value;
+        $("filter").length = 1;
+        for (const s of new Set(summary.tasks.map((t) => t.status)))
+          $("filter").add(new Option(words(s), s));
+        $("filter").value = old;
+        if ($("filter").selectedIndex < 0) $("filter").selectedIndex = 0;
+        listTasks();
+        $("events").replaceChildren();
+        for (const e of summary.activity.slice(0, 12)) {
+          $("events").append(
+            row(
+              body(e.actor_id + " · " + words(e.event_type), e.task_title),
+              node("small", stamp(e.occurred_at)),
+            ),
+          );
+        }
+        if (!summary.activity.length) $("events").textContent = "No activity recorded.";
+      }
+      function replayButton(id, title, seq) {
+        const b = node("button", seq ? "Source #" + seq : "Replay");
+        b.onclick = () => showReplay(id, title, seq);
+        return b;
+      }
+      function listTasks() {
+        $("tasks").replaceChildren();
+        for (const t of summary.tasks.filter(
+          (t) => !$("filter").value || t.status === $("filter").value,
+        )) {
+          const line = row(
+            body(t.title, t.updated_at ? stamp(t.updated_at) : ""),
+            node("span", words(t.status), "pill " + t.status),
+          );
+          if (room) line.append(replayButton(t.id, t.title));
+          $("tasks").append(line);
+        }
+        if (!$("tasks").children.length) $("tasks").textContent = "No recent tasks in this view.";
+      }
+      function renderScores() {
+        const field = $("sort").value;
+        $("scores").replaceChildren();
+        $("sampleSize").textContent =
+          "Single-agent outcomes from " +
+          scores.tasks_sampled +
+          " recently updated tasks. Cancelled tasks are excluded.";
+        if (!scores.agents.length)
+          $("sampleSize").textContent = "No single-agent task starts recorded in the recent sample.";
+        for (const a of [...scores.agents].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1))) {
+          const tr = node("tr", "");
+          for (const v of [a.agent, a.open, a.verified, a.failed]) tr.append(node("td", v));
+          for (const rate of [a.verification_pct, a.tool_success_pct]) {
+            const cell = node("td", rate === null ? "—" : rate + "%");
+            if (rate !== null) {
+              const p = node("progress", "");
+              p.max = 100;
+              p.value = rate;
+              p.setAttribute("aria-hidden", "true");
+              cell.prepend(p);
+            }
+            tr.append(cell);
+          }
+          tr.append(node("td", a.cost_samples ? "$" + (a.reported_cost_micros / 1e6).toFixed(6) : "—"));
+          $("scores").append(tr);
+        }
+      }
+      function renderNotes(notes) {
+        $("notes").replaceChildren();
+        for (const n of notes.slice(0, 20)) {
+          const text = body(n.note.topic, n.note.text);
+          text.append(node("small", n.note.kind + " · " + n.author + " · " + stamp(n.recorded_at)));
+          $("notes").append(row(text, replayButton(n.source_task, n.note.topic, n.sequence)));
+        }
+        if (!notes.length) $("notes").textContent = "No notes found.";
+        $("prev").disabled = !offset;
+        $("next").disabled = notes.length <= 20;
+        $("page").textContent = "Page " + (offset / 20 + 1);
+      }
+      async function load(page) {
+        const current = ++epoch;
+        view = page;
+        $("error").textContent = "";
+        try {
+          if (!summary || page === "overview") {
+            const [s, r] = demo
+              ? [
+                  sampleData(),
+                  {
+                    name: "Release engineering",
+                    goal: "Prepare a reproducible build for the next release.",
+                  },
+                ]
+              : await Promise.all([api("dashboard/summary?limit=25"), api("room?limit=1", true)]);
+            if (current !== epoch) return;
+            summary = s;
+            room = r;
+            $("name").textContent = r?.name || "Workspace overview";
+            $("goal").textContent =
+              r?.goal || "Connect with a project room key to use agent scores, memory and replay.";
+            $("identity").textContent = demo ? "Sample data" : r ? "Room connected" : "Tenant connected";
+            $("scope").textContent = demo ? "Sample room" : r ? "Project room" : "Tenant";
+            $("controls").hidden = demo;
+            $("login").hidden = true;
+            $("exit").hidden = $("app").hidden = false;
+            renderOverview();
+          }
+          for (const b of buttons) {
+            b.hidden = !room && b.dataset.page !== "overview";
+            b.setAttribute("aria-pressed", String(b.dataset.page === page));
+          }
+          for (const id of pages) $(id).hidden = id !== page;
+          $("updated").textContent = "Loading…";
+          if (page === "agents") {
+            $("scores").replaceChildren();
+            $("sampleSize").textContent = "";
+            const data = demo ? summary.scores : await api("room/scores");
+            if (current !== epoch) return;
+            scores = data;
+            renderScores();
+          } else if (page === "memory") {
+            $("notes").replaceChildren();
+            $("prev").disabled = $("next").disabled = true;
+            const params = new URLSearchParams({ offset, limit: 21 });
+            if (topic) params.set("topic", topic);
+            const data = demo
+              ? summary.notes.filter((n) => !topic || n.note.topic === topic)
+              : (await api("room/memory?" + params)).notes;
+            if (current !== epoch) return;
+            renderNotes(data);
+          }
+          $("updated").textContent = demo
+            ? "Illustrative data · no API requests"
+            : "Updated " +
+              new Date().toLocaleTimeString() +
+              (page === "overview" ? " · Up to 25 recent tasks and 12 activity entries" : "");
+        } catch (err) {
+          if (current === epoch) {
+            $("error").textContent = err.message;
+            $("updated").textContent = "Refresh failed. Previously loaded data may be stale.";
+          }
+        }
+      }
+      async function showReplay(id, title, seq) {
+        const current = ++replayID;
+        $("title").textContent = title;
+        $("steps").replaceChildren();
+        $("step").textContent = "Checking history…";
+        $("range").hidden = true;
+        $("replay").showModal();
+        try {
+          const timeline = demo
+            ? summary.history[id]
+            : (await api("room/replay/" + encodeURIComponent(id))).timeline;
+          if (current !== replayID) return;
+          const slider = $("range");
+          slider.max = timeline.length;
+          slider.value = seq || timeline.length;
+          slider.hidden = false;
+          slider.oninput = () => {
+            const end = Number(slider.value);
+            $("step").textContent =
+              "Step " + end + " of " + timeline.length + " · " + words(timeline[end - 1].status);
+            $("steps").replaceChildren();
+            for (const e of timeline.slice(Math.max(0, end - 30), end))
+              $("steps").append(
+                row(
+                  body("#" + e.sequence + " · " + words(e.event), e.actor),
+                  node("small", e.evidence_count + " evidence items"),
+                ),
+              );
+            $("steps").scrollTop = $("steps").scrollHeight;
+          };
+          slider.oninput();
+        } catch (err) {
+          if (current === replayID) $("step").textContent = err.message;
+        }
+      }
+      $("close").onclick = () => $("replay").close();
+      $("replay").onclose = () => {
+        replayID++;
+        $("range").oninput = null;
+        $("steps").replaceChildren();
+      };
+      $("exit").onclick = () => reset();
+      $("auth").onsubmit = (e) => {
+        e.preventDefault();
+        const value = $("token").value.trim();
+        reset();
+        if (value) {
+          key = value;
+          load("overview");
+        }
+      };
+      $("sample").onclick = () => {
+        reset();
+        demo = true;
+        load("overview");
+      };
+      for (const b of buttons) b.onclick = () => load(b.dataset.page);
+      $("filter").onchange = listTasks;
+      $("sort").onchange = () => {
+        if (scores) renderScores();
+      };
+      $("query").onsubmit = (e) => {
+        e.preventDefault();
+        topic = $("topic").value.trim();
+        offset = 0;
+        load("memory");
+      };
+      $("clear").onclick = () => {
+        $("topic").value = "";
+        $("query").requestSubmit();
+      };
+      $("prev").onclick = () => {
+        offset = Math.max(0, offset - 20);
+        load("memory");
+      };
+      $("next").onclick = () => {
+        offset += 20;
+        load("memory");
+      };
+      $("refresh").onclick = () => load(view);
+      setInterval(() => {
+        if (key && summary && $("auto").checked && !document.hidden && !$("replay").open) load(view);
+      }, 30000);
+      window.addEventListener("pagehide", () => reset());
+    </script>
+  </body>
+</html>

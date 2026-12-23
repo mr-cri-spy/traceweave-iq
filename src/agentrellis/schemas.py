@@ -39,10 +39,16 @@ class EvidenceRef(StrictModel):
         return value
 
 
+class MemoryNote(StrictModel):
+    kind: Literal["decision", "lesson", "handoff", "claim", "release"]
+    topic: str = Field(pattern=r"^[a-z0-9][a-z0-9._/-]{0,119}$")
+    text: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+
+
 class EventCreate(StrictModel):
     schema_version: Literal["v1"] = "v1"
     event_type: Literal[
-        "task.created", "agent.started", "agent.handoff", "tool.started", "tool.succeeded",
+        "memory.recorded", "task.created", "agent.started", "agent.handoff", "tool.started", "tool.succeeded",
         "tool.failed", "artifact.created", "approval.requested", "approval.granted",
         "outcome.reported", "outcome.verified", "task.failed", "task.cancelled",
     ]
@@ -66,6 +72,8 @@ class EventCreate(StrictModel):
 
     @model_validator(mode="after")
     def require_evidence_for_verification(self):
+        if self.event_type == "memory.recorded":
+            MemoryNote.model_validate(self.payload)
         if self.event_type == "outcome.verified" and not self.evidence:
             raise ValueError("outcome.verified requires at least one evidence reference")
         return self
@@ -155,11 +163,13 @@ class OrganizationRead(StrictModel):
 
 
 class WorkspaceCreate(StrictModel):
+    project_goal: str | None = Field(default=None, min_length=1, max_length=2000, pattern=r"\S")
     name: str = Field(min_length=1, max_length=160)
     slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 class WorkspaceRead(StrictModel):
+    project_goal: str | None = None
     id: str
     name: str
     slug: str
