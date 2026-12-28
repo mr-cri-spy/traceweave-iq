@@ -43,3 +43,20 @@ def test_stop_on_approval(monkeypatch):
     with pytest.raises(RuntimeError):
         run_with_recovery(client, "task", "db", op, operation_id="key", idempotent=True)
     assert op.call_count == 1
+
+
+def test_new_invocation_uses_distinct_ledger_keys(monkeypatch):
+    monkeypatch.setattr("agentrellis.recovery.sleep", lambda _: None)
+    client = Mock()
+    client.get_task.return_value = {"status": "running"}
+    op = Mock(side_effect=[TransientFailure, TransientFailure, "ok"])
+    with pytest.raises(TransientFailure):
+        run_with_recovery(
+            client, "task", "db", op, operation_id="stable", idempotent=True, max_attempts=1
+        )
+    assert (
+        run_with_recovery(client, "task", "db", op, operation_id="stable", idempotent=True) == "ok"
+    )
+    keys = [c.kwargs["idempotency_key"] for c in client.append_event.call_args_list]
+    assert len(set(keys)) == len(keys)
+    assert all(c.args == ("stable",) for c in op.call_args_list)

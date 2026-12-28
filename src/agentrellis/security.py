@@ -24,25 +24,45 @@ def _unauthorized(detail: str = "Invalid API token"):
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
 
 
-def require_tenant(
+def require_reader_identity(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
-) -> str:
+) -> tuple[str, bool]:
     if credentials is None:
         _unauthorized("Bearer token required")
     supplied = credentials.credentials
     for token, tenant_id in settings.api_keys.items():
         if secrets.compare_digest(supplied, token):
-            return tenant_id
+            return tenant_id, False
     token_hash = hashlib.sha256(supplied.encode("utf-8")).hexdigest()
     credential = db.scalar(select(ApiCredential).where(ApiCredential.token_hash == token_hash))
-    if credential is not None and credential.role == "api" and credential.revoked_at is None:
+    if (
+        credential is not None
+        and credential.role in {"api", "viewer"}
+        and credential.revoked_at is None
+    ):
         now = datetime.now(timezone.utc)
         expires_at = credential.expires_at
-        if expires_at is None or (expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at) > now:
-            return credential.tenant_id
+        if (
+            expires_at is None
+            or (
+                expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at
+            )
+            > now
+        ):
+            return credential.tenant_id, credential.role == "viewer"
     _unauthorized()
+
+
+def require_tenant(identity: tuple[str, bool] = Depends(require_reader_identity)) -> str:
+    return identity[0]
+
+
+def require_writer(identity: tuple[str, bool] = Depends(require_reader_identity)) -> str:
+    if identity[1]:
+        raise HTTPException(status_code=403, detail="Read-only API key")
+    return identity[0]
 
 
 def require_event_identity(
@@ -65,7 +85,13 @@ def require_event_identity(
     if credential is not None and credential.revoked_at is None:
         now = datetime.now(timezone.utc)
         expires_at = credential.expires_at
-        if expires_at is not None and (expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at) <= now:
+        if (
+            expires_at is not None
+            and (
+                expires_at.replace(tzinfo=timezone.utc) if expires_at.tzinfo is None else expires_at
+            )
+            <= now
+        ):
             _unauthorized()
         if credential.role == "api":
             return credential.tenant_id, False

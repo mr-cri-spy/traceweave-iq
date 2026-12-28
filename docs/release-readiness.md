@@ -43,3 +43,15 @@ No PyPI or GHCR publication is performed by the current repository workflows.
 ## Scope boundary
 
 AgenTrellis is an evidence-first task record and interoperability layer. It is not an agent runtime, model gateway, compliance certification or proof that an agent's claims are true. Production approval must be based on the deployment's actual controls and evidence, not the presence of the dashboard or hash chain alone.
+
+## 0.2 developer-preview validation
+
+The repository includes read-only viewer credentials, digest-bound administrator
+approval for typed plans, project isolation, room memory and replay. The CI
+workflow builds and retains wheels and checks a fresh non-root container startup.
+These checks do not establish security certification. The existing membership
+roles still do not enforce per-person or per-document authorization.
+
+Remaining deployment work includes OIDC, independently authenticated evidence
+issuers, abuse protection, a reviewed publishing environment and a hosted pilot
+with monitoring, backups, restoration and independent security assessment.

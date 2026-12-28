@@ -12,11 +12,12 @@ from . import __version__
 from .db import get_db
 from .models import TaskEvent, ApiCredential, Organization, Workspace, WorkspaceMembership
 from .schemas import TaskCreate, TaskRead, EventCreate, EventRead, IntegrityRead, ApiKeyCreate, ApiKeyCreated, ApiKeyRead, OrganizationCreate, OrganizationRead, WorkspaceCreate, WorkspaceRead, WorkspaceMemberCreate, WorkspaceMemberRead
-from .security import require_tenant, require_event_identity, require_admin
+from .security import require_tenant, require_writer, require_event_identity, require_admin
 from .service import create_task, get_task, append_event, verify_task_chain
 from .otlp import translate_otlp_traces
 from .a2a import translate_a2a_task_update
 from .rooms import router as room_router
+from .plans import router as plan_router
 from .dashboard import router as dashboard_router
 from .audit import router as audit_router, record_audit
 
@@ -100,6 +101,7 @@ app.add_middleware(RequestSizeLimitMiddleware, max_bytes=262144)
 app.include_router(audit_router)
 app.include_router(dashboard_router)
 app.include_router(room_router)
+app.include_router(plan_router)
 
 
 @app.post("/v1/admin/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["identity"])
@@ -366,7 +368,7 @@ def ready(db: Session = Depends(get_db)):
 @app.post("/v1/tasks", response_model=TaskRead, status_code=status.HTTP_201_CREATED, tags=["tasks"])
 def post_task(
     body: TaskCreate,
-    tenant_id: str = Depends(require_tenant),
+    tenant_id: str = Depends(require_writer),
     db: Session = Depends(get_db),
 ):
     task = create_task(db, tenant_id, body.title, body.description)
@@ -431,6 +433,7 @@ def post_event(
 def list_events(
     task_id: str,
     limit: int = Query(default=200, ge=1, le=1000),
+    after: int = Query(default=0, ge=0),
     tenant_id: str = Depends(require_tenant),
     db: Session = Depends(get_db),
 ):
@@ -441,6 +444,7 @@ def list_events(
         select(TaskEvent).where(
             TaskEvent.tenant_id == tenant_id,
             TaskEvent.task_id == task_id,
+            TaskEvent.sequence > after,
         ).order_by(TaskEvent.sequence.asc()).limit(limit)
     ).all()
 
@@ -449,7 +453,7 @@ def list_events(
 @app.post("/v1/traces", tags=["opentelemetry"])
 def ingest_otlp_traces(
     body: dict,
-    tenant_id: str = Depends(require_tenant),
+    tenant_id: str = Depends(require_writer),
     db: Session = Depends(get_db),
 ):
     """Ingest OTLP/JSON traces carrying explicit AgenTrellis span attributes."""
@@ -501,7 +505,7 @@ def _count_otlp_spans(document: dict) -> int:
 def ingest_a2a_task_update(
     task_id: str,
     body: dict,
-    tenant_id: str = Depends(require_tenant),
+    tenant_id: str = Depends(require_writer),
     db: Session = Depends(get_db),
 ):
     """Ingest a correlated A2A Task or TaskStatusUpdateEvent as one ledger event."""

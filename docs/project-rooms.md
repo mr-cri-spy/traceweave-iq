@@ -108,3 +108,32 @@ permissions even though the dashboard only reads data.
   Open a source to start replay at its recorded sequence.
 - **Replay** checks the recorded chain and displays up to 30 events ending at
   the slider position. It never re-executes an action.
+
+## Viewer credentials and governed plans
+
+Create a viewer key through POST /v1/admin/api-keys with role viewer and the room's
+workspace_id. It can read the room data, tasks, events, integrity and dashboard,
+but cannot create tasks, append events, ingest integrations or propose plans.
+Viewer keys still reveal all room data. They are not individual document grants.
+
+Create a new task with an ordinary agent key. Call MCP propose_plan or POST
+/v1/room/plans/{task_id} with, for example:
+
+```json
+{"goal":"Release a tested wheel","steps":[{"id":"test","action":"Run tests","acceptance":"All checks pass"},{"id":"build","action":"Build wheel","acceptance":"Clean installation succeeds","depends_on":["test"]}]}
+```
+
+The server validates the ordered dependency graph and records a SHA-256 digest.
+GET the same path to review content and approval status. The workspace administrator
+approves the exact digest using POST /v1/admin/workspaces/{room_id}/plans/{task_id}/approve
+with {"plan_hash":"<digest>"}. No agent or viewer key can approve it and direct
+event ingestion cannot fabricate plan.proposed or plan.approved. The administrator
+credential must remain separate from MCP. The plan cannot be edited after submission.
+Cancel the task and propose a new plan if revisions are needed. Pending plans block
+new work events except failure/cancellation; a repeated identical proposal or approval
+is idempotent. This controls the IQ ledger only. The host must enforce tool grants
+and approval before external execution. Legacy approval events remain reported events.
+The plan is a structured proposal, not an LLM-generated or automatically executed workflow.
+
+Recovery uses a separate invocation ID for each helper call and retains the same
+host operation ID for deduplicating the underlying operation.

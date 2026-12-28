@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .connectors import Delivery
 from .db import get_db
 from .models import Task, TaskEvent, Workspace
-from .security import require_tenant
+from .security import require_tenant, require_writer
 
 router = APIRouter(prefix="/v1/room", tags=["project rooms"])
 
@@ -205,7 +205,7 @@ def directory(room: Workspace = Depends(current_room)):
     ]
 
 
-@router.post("/connectors/{slug}/{task_id}")
+@router.post("/connectors/{slug}/{task_id}", dependencies=[Depends(require_writer)])
 def deliver(
     slug: str,
     task_id: str,

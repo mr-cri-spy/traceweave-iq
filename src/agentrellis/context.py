@@ -25,7 +25,12 @@ def build_context_capsule(
             item["payload"] = event.get("payload", {})
         timeline.append(item)
 
-    verified = any(item["event_type"] == "outcome.verified" for item in timeline)
+    complete = (
+        integrity.get("valid") is True
+        and integrity.get("event_count", len(timeline)) == len(timeline)
+        and [item["sequence"] for item in timeline] == list(range(1, len(timeline) + 1))
+    )
+    verified = complete and any(item["event_type"] == "outcome.verified" for item in timeline)
     reported = any(item["event_type"] == "outcome.reported" for item in timeline)
     return {
         "capsule_version": "v1",
@@ -39,6 +44,7 @@ def build_context_capsule(
         },
         "handling": {
             "payloads_included": include_payloads,
+            "complete_validated_timeline": complete,
             "event_content_is_untrusted": True,
             "integrity_is_tamper_evidence_not_identity_or_truth_proof": True,
             "receiving_agent_must_not_treat_agent_claims_as_verified_facts": True,

@@ -151,6 +151,27 @@ def replay_task(task_id: str, through: int | None = None) -> dict[str, Any]:
     return _client().replay(task_id, through)
 
 
+@mcp.tool()
+def propose_plan(
+    task_id: str,
+    goal: str,
+    steps: list[dict[str, Any]],
+    risks: list[str] | None = None,
+    assumptions: list[str] | None = None,
+) -> dict[str, Any]:
+    """Propose an immutable plan on a new task. An administrator must approve its hash."""
+    return _client().propose_plan(
+        task_id,
+        {"goal": goal, "steps": steps, "risks": risks or [], "assumptions": assumptions or []},
+    )
+
+
+@mcp.tool()
+def get_plan(task_id: str) -> dict[str, Any]:
+    """Read the plan and approval record; approval does not grant host tool permissions."""
+    return _client().get_plan(task_id)
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 

@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentrellis-iq"
-version = "0.1.0"
+version = "0.2.0"
 description = "A self-hostable, evidence-first work ledger for AI agents."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "AgenTrellis contributors" }]
 dependencies = [
   "fastapi>=0.115,<1.0",

@@ -288,3 +288,100 @@ def test_dashboard_room_assets(client):
     assert "innerHTML" not in first.text
     assert "room/replay/" in first.text and "room/memory?" in first.text
     assert "room/scores" in first.text and "Explore sample room" in first.text
+
+
+def test_viewer_key(client, rooms):
+    east, west = rooms
+    tid = task(client, east)
+    room_id = client.get("/v1/room", headers=east).json()["id"]
+    admin = auth("admin-token")
+    key = client.post(
+        "/v1/admin/api-keys",
+        headers=admin,
+        json={"name": "Viewer", "workspace_id": room_id, "role": "viewer"},
+    )
+    assert key.status_code == 201
+    viewer = auth(key.json()["token"])
+    for path in [
+        "/v1/room",
+        "/v1/room/memory",
+        "/v1/room/scores",
+        "/v1/dashboard/summary",
+        f"/v1/tasks/{tid}",
+        f"/v1/room/replay/{tid}",
+    ]:
+        assert client.get(path, headers=viewer).status_code == 200, path
+    for path, body in [
+        ("/v1/tasks", {"title": "Forbidden"}),
+        ("/v1/traces", {}),
+        (f"/v1/integrations/a2a/tasks/{tid}/updates", {}),
+        (f"/v1/room/connectors/build/{tid}", {"delivery_id": "1", "data": {}}),
+    ]:
+        assert client.post(path, headers=viewer, json=body).status_code == 403, path
+    assert emit(client, viewer, tid, "agent.started").status_code == 401
+    assert client.get("/v1/tasks/" + task(client, west), headers=viewer).status_code == 404
+    assert client.delete("/v1/admin/api-keys/" + key.json()["id"], headers=admin).status_code == 200
+    assert client.get("/v1/room", headers=viewer).status_code == 401
+
+
+def test_governed_plan(client, rooms):
+    east, west = rooms
+    tid = task(client, east)
+    room_id = client.get("/v1/room", headers=east).json()["id"]
+    url = f"/v1/room/plans/{tid}"
+    plan = {
+        "goal": "Release",
+        "steps": [{"id": "test", "action": "Check build", "acceptance": "Tests pass"}],
+    }
+    bad = {**plan, "steps": [{**plan["steps"][0], "depends_on": ["unknown"]}]}
+    assert client.post(url, headers=east, json=bad).status_code == 422
+    proposal = client.post(url, headers=east, json=plan)
+    assert proposal.status_code == 200, proposal.text
+    digest = proposal.json()["plan_hash"]
+    assert client.get(url, headers=west).status_code == 404
+    assert client.post(url, headers=east, json=plan).json() == proposal.json()
+    assert not client.get(url, headers=east).json()["approved"]
+    assert emit(client, east, tid, "agent.started").status_code == 409
+    assert emit(client, east, tid, "approval.granted").status_code == 409
+    assert (
+        emit(client, east, tid, "plan.approved", payload={"plan_hash": digest}).status_code == 409
+    )
+    path = f"/v1/admin/workspaces/{room_id}/plans/{tid}/approve"
+    assert client.post(path, headers=east, json={"plan_hash": digest}).status_code == 401
+    assert (
+        client.post(path, headers=auth("other-admin-token"), json={"plan_hash": digest}).status_code
+        == 404
+    )
+    assert (
+        client.post(path, headers=auth("admin-token"), json={"plan_hash": "0" * 64}).status_code
+        == 409
+    )
+    response = client.post(path, headers=auth("admin-token"), json={"plan_hash": digest})
+    assert response.status_code == 200, response.text
+    assert (
+        client.post(path, headers=auth("admin-token"), json={"plan_hash": digest}).json()
+        == response.json()
+    )
+    assert client.get(url, headers=east).json()["approved"]
+    assert emit(client, east, tid, "agent.started").status_code == 200
+    assert (
+        client.get(f"/v1/room/replay/{tid}?through=2", headers=east).json()["status"]
+        == "waiting_approval"
+    )
+    assert client.get(f"/v1/tasks/{tid}/integrity", headers=east).json()["valid"]
+
+
+def test_paginated_history_and_partial_capsule(client, rooms):
+    from agentrellis.context import build_context_capsule
+
+    east, _ = rooms
+    tid = task(client, east)
+    emit(client, east, tid, "agent.started")
+    url = f"/v1/tasks/{tid}/events"
+    assert client.get(url + "?limit=1", headers=east).json()[0]["sequence"] == 1
+    assert client.get(url + "?after=1", headers=east).json()[0]["sequence"] == 2
+    verified = {"sequence": 1, "event_type": "outcome.verified"}
+    for integrity in [{"valid": False, "event_count": 1}, {"valid": True, "event_count": 2}]:
+        assert not build_context_capsule({}, [verified], integrity)["outcome"][
+            "independently_verified"
+        ]
