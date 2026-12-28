@@ -137,3 +137,8 @@ The plan is a structured proposal, not an LLM-generated or automatically execute
 
 Recovery uses a separate invocation ID for each helper call and retains the same
 host operation ID for deduplicating the underlying operation.
+
+The task replay dialog also displays the current governed plan if one exists,
+including the approval state, acceptance conditions and digest. This section
+shows the current record independently of the historical replay slider. It is
+read-only; review and approve using the separate administrator endpoint.

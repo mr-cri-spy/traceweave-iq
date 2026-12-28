@@ -55,3 +55,9 @@ roles still do not enforce per-person or per-document authorization.
 Remaining deployment work includes OIDC, independently authenticated evidence
 issuers, abuse protection, a reviewed publishing environment and a hosted pilot
 with monitoring, backups, restoration and independent security assessment.
+
+The live protocol acceptance test (`tests/test_protocol.py`) creates a temporary
+SQLite database, migrates it, starts an isolated HTTP service and exercises two
+separate MCP processes. It checks explicit plan approval, cross-client memory,
+viewer replay and rejection of viewer writes. No real customer data or remote
+model calls are involved.
