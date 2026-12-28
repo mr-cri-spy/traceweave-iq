@@ -470,6 +470,10 @@
         <p id="step"></p>
         <input id="range" type="range" min="1" aria-label="Replay through sequence" />
         <div id="steps"></div>
+        <details id="planDetails" hidden>
+          <summary>Current governed plan</summary>
+          <div id="planBody"></div>
+        </details>
       </dialog>
     </main>
     <script nonce="__NONCE__">
@@ -521,7 +525,7 @@
         $("replay").close();
         $("app").hidden = $("exit").hidden = true;
         $("login").hidden = false;
-        for (const id of "identity name goal counts tasks events notes scores sampleSize steps step title updated page scope".split(
+        for (const id of "identity name goal counts tasks events notes scores sampleSize steps step title planBody updated page scope".split(
           " ",
         ))
           $(id).replaceChildren();
@@ -786,6 +790,9 @@
         $("steps").replaceChildren();
         $("step").textContent = "Checking history…";
         $("range").hidden = true;
+        $("planDetails").hidden = true;
+        $("planDetails").open = false;
+        $("planBody").replaceChildren();
         $("replay").showModal();
         try {
           const timeline = demo
@@ -811,6 +818,29 @@
             $("steps").scrollTop = $("steps").scrollHeight;
           };
           slider.oninput();
+          if (!demo) {
+            try {
+              const result = await api("room/plans/" + encodeURIComponent(id), true);
+              if (current !== replayID || !result) return;
+              const { plan, approved, plan_hash } = result;
+              const status = approved ? "Administrator approved" : "Awaiting administrator approval";
+              $("planBody").append(node("strong", status), node("p", plan.goal));
+              for (const step of plan.steps) {
+                $("planBody").append(row(body(step.action, "Acceptance: " + step.acceptance),
+                  node("small", step.depends_on.length ? "After " + step.depends_on.join(", ") : "Ready for review")));
+              }
+              for (const [label, values] of [["Risks", plan.risks], ["Assumptions", plan.assumptions]]) {
+                if (values.length) $("planBody").append(node("strong", label), node("p", values.join("; ")));
+              }
+              $("planBody").append(node("small", "Plan hash: " + plan_hash));
+              $("planDetails").hidden = false;
+            } catch (error) {
+              if (current === replayID) {
+                $("planBody").textContent = "Plan unavailable. " + error.message;
+                $("planDetails").hidden = false;
+              }
+            }
+          }
         } catch (err) {
           if (current === replayID) $("step").textContent = err.message;
         }
@@ -820,6 +850,8 @@
         replayID++;
         $("range").oninput = null;
         $("steps").replaceChildren();
+        $("planBody").replaceChildren();
+        $("planDetails").hidden = true;
       };
       $("exit").onclick = () => reset();
       $("auth").onsubmit = (e) => {
