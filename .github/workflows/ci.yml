@@ -206,6 +206,42 @@ jobs:
           assert final_integrity.json()["valid"] is True, final_integrity.text
           assert final_integrity.json()["event_count"] == writer_count + 3, final_integrity.text
 
+          # Atomic budget under overlapping PostgreSQL requests.
+          import os
+          os.environ["AGENTRELLIS_REQUESTS_PER_MINUTE"] = "5"
+          os.environ["AGENTRELLIS_ADMIN_KEYS"] = '{"ci-admin":"ci-tenant"}'
+          from agentrellis import limits
+          real_time = limits.clock
+          limits.clock = lambda: 120
+          with ThreadPoolExecutor(max_workers=12) as pool:
+              budget_results = list(pool.map(
+                  lambda _: client.get("/v1/tasks", headers=headers).status_code, range(12)
+              ))
+          limits.clock = real_time
+          assert budget_results.count(200) == 5, budget_results
+          assert budget_results.count(429) == 7, budget_results
+          os.environ["AGENTRELLIS_REQUESTS_PER_MINUTE"] = "0"
+
+          from agentrellis.db import SessionLocal
+          from agentrellis.jobs import run_once
+          admin = {"Authorization": "Bearer ci-admin"}
+          def post(path, key, body):
+              response = client.post(path, headers=key, json=body)
+              assert response.is_success, response.text
+              return response.json()
+
+          post("/v1/admin/organization", admin, {"name":"CI", "slug":"ci"})
+          room = post("/v1/admin/workspaces", admin, {"name":"Recovery","slug":"recovery","project_goal":"Check integrity"})
+          key = post("/v1/admin/api-keys", admin, {"name":"agent","workspace_id":room["id"]})
+          room_headers = {"Authorization":"Bearer "+key["token"]}
+          job_task = post("/v1/tasks", room_headers, {"title":"Durable work"})["id"]
+          job = post("/v1/room/jobs", room_headers, {"task_id":job_task,"request_id":"ci-check"})
+          with ThreadPoolExecutor(max_workers=4) as pool:
+              won = list(pool.map(lambda _: run_once(SessionLocal), range(4)))
+          assert sum(won) == 1, won
+          result = client.get("/v1/room/jobs/"+job["id"], headers=room_headers).json()
+          assert result["state"] == "succeeded" and result["attempts"] == 1 and result["result"]["valid"], result
+
           print({
               "database": "postgresql",
               "concurrent_writers": writer_count,

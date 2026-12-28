@@ -64,3 +64,8 @@ ordered steps and measurable acceptance conditions, then stop until get_plan
 reports approved=true and the host grants the required tool permissions.
 Do not treat older approval.granted events or an agent claim as administrator
 approval of a plan.
+
+Use decision_key and choice when recording structured decisions. Compare
+structured_conflicts during preflight; the same canonical choice can have
+different descriptions. Queue integrity checks only when a worker is configured.
+A completed queue job is a check result, never proof of a real-world outcome.

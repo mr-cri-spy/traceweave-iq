@@ -61,3 +61,21 @@ SQLite database, migrates it, starts an isolated HTTP service and exercises two
 separate MCP processes. It checks explicit plan approval, cross-client memory,
 viewer replay and rejection of viewer writes. No real customer data or remote
 model calls are involved.
+
+## 0.3 developer-preview governance
+
+- Configurable per-workspace fixed-minute authenticated request budget shared across
+  API workers (SQLite or PostgreSQL). Admin traffic uses its own counter.
+- Database-backed agent, viewer and verifier credential rotation with audit records.
+- Pinned RSA-signed OIDC access-token viewer mapping and no implicit enrollment.
+- Durable integrity-check jobs with leases, bounded retries and duplicate submission protection.
+- Read-only public sample build with a restrictive CSP and no network requests.
+- Manual release-candidate workflow produces wheels, source distributions, runtime
+  dependency inventory and SHA-256 checksums; no external publishing credentials.
+
+Still required before production: IdP-specific integration and browser login,
+full human roles, authorization of external actions, upstream unauthenticated
+rate limits and tenant storage quotas, independent penetration test, operational
+backup/restore and disaster recovery, external immutable anchors, and reviewed
+PyPI/GHCR publishing environments. Runtime dependency inventory is not a signed
+SBOM or artifact attestation. No production certification is implied.

@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .db import get_db
-from .models import ApiCredential
+from .models import ApiCredential, Workspace
+from .limits import consume
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -34,6 +35,7 @@ def require_reader_identity(
     supplied = credentials.credentials
     for token, tenant_id in settings.api_keys.items():
         if secrets.compare_digest(supplied, token):
+            consume(db, tenant_id, "workspace", settings.requests_per_minute)
             return tenant_id, False
     token_hash = hashlib.sha256(supplied.encode("utf-8")).hexdigest()
     credential = db.scalar(select(ApiCredential).where(ApiCredential.token_hash == token_hash))
@@ -51,7 +53,18 @@ def require_reader_identity(
             )
             > now
         ):
-            return credential.tenant_id, credential.role == "viewer"
+            identity = (credential.tenant_id, credential.role == "viewer")
+            consume(db, identity[0], "workspace", settings.requests_per_minute)
+            return identity
+    from .oidc import viewer_workspace
+
+    workspace_id = viewer_workspace(supplied)
+    if workspace_id is not None:
+        workspace = db.get(Workspace, workspace_id)
+        if workspace is not None:
+            tenant = workspace.tenant_id
+            consume(db, tenant, "workspace", settings.requests_per_minute)
+            return tenant, True
     _unauthorized()
 
 
@@ -76,9 +89,11 @@ def require_event_identity(
     supplied = credentials.credentials
     for token, tenant_id in settings.api_keys.items():
         if secrets.compare_digest(supplied, token):
+            consume(db, tenant_id, "workspace", settings.requests_per_minute)
             return tenant_id, False
     for token, tenant_id in settings.verifier_keys.items():
         if secrets.compare_digest(supplied, token):
+            consume(db, tenant_id, "workspace", settings.requests_per_minute)
             return tenant_id, True
     token_hash = hashlib.sha256(supplied.encode("utf-8")).hexdigest()
     credential = db.scalar(select(ApiCredential).where(ApiCredential.token_hash == token_hash))
@@ -94,20 +109,26 @@ def require_event_identity(
         ):
             _unauthorized()
         if credential.role == "api":
-            return credential.tenant_id, False
+            tenant = credential.tenant_id
+            consume(db, tenant, "workspace", settings.requests_per_minute)
+            return tenant, False
         if credential.role == "verifier":
-            return credential.tenant_id, True
+            tenant = credential.tenant_id
+            consume(db, tenant, "workspace", settings.requests_per_minute)
+            return tenant, True
     _unauthorized()
 
 
 def require_admin(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> str:
     """Bootstrap-only tenant administrator credential, configured out of band."""
     if credentials is None:
         _unauthorized("Admin bearer token required")
     for token, tenant_id in settings.admin_keys.items():
         if secrets.compare_digest(credentials.credentials, token):
+            consume(db, tenant_id, "admin", settings.requests_per_minute)
             return tenant_id
     _unauthorized("Invalid admin token")

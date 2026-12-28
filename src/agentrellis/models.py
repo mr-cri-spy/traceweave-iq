@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Index
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
@@ -144,3 +144,31 @@ class AuditRecord(Base):
     target_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
     metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class RequestBudget(Base):
+    """One durable counter per authenticated tenant and privilege class."""
+    __tablename__ = "request_budgets"
+
+    tenant_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(16), primary_key=True)
+    minute: Mapped[int] = mapped_column(Integer, nullable=False)
+    used: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class RecoveryJob(Base):
+    """Durable, tenant-scoped job for an allowlisted read-only operation."""
+    __tablename__ = "recovery_jobs"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "request_id", name="uq_recovery_request"),
+        Index("ix_recovery_due", "state", "available_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    available_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    lease_id: Mapped[str | None] = mapped_column(String(36))
+    result: Mapped[dict | None] = mapped_column(JSON)

@@ -1,0 +1,24 @@
+[
+  {
+    "slug": "build-status",
+    "name": "Build status",
+    "version": "1.0.0",
+    "state_field": "status",
+    "mapping": {
+      "running": "tool.started",
+      "failed": "tool.failed",
+      "passed": "outcome.reported"
+    }
+  },
+  {
+    "slug": "review-status",
+    "name": "Review status",
+    "version": "1.0.0",
+    "state_field": "result",
+    "mapping": {
+      "started": "tool.started",
+      "changes_requested": "tool.failed",
+      "approved": "outcome.reported"
+    }
+  }
+]

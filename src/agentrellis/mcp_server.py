@@ -115,15 +115,25 @@ def project_room() -> dict[str, Any]:
 
 @mcp.tool()
 def remember(
-    task_id: str, actor_id: str, kind: str, topic: str, text: str, idempotency_key: str
+    task_id: str,
+    actor_id: str,
+    kind: str,
+    topic: str,
+    text: str,
+    idempotency_key: str,
+    decision_key: str | None = None,
+    choice: str | None = None,
 ) -> dict[str, Any]:
     """Append a decision, lesson, handoff, claim or release. Use a lowercase topic key."""
+    payload = {"topic": topic, "text": text, "kind": kind}
+    if decision_key is not None or choice is not None:
+        payload.update({"decision_key": decision_key, "choice": choice})
     return _client().append_event(
         task_id,
         "memory.recorded",
         "agent",
         actor_id,
-        {"topic": topic, "text": text, "kind": kind},
+        payload,
         idempotency_key=idempotency_key,
     )
 
@@ -170,6 +180,18 @@ def propose_plan(
 def get_plan(task_id: str) -> dict[str, Any]:
     """Read the plan and approval record; approval does not grant host tool permissions."""
     return _client().get_plan(task_id)
+
+
+@mcp.tool()
+def queue_integrity_check(task_id: str, request_id: str) -> dict[str, Any]:
+    """Queue a retryable read-only chain check. This never verifies an actual outcome."""
+    return _client().submit_integrity_job(task_id, request_id)
+
+
+@mcp.tool()
+def get_recovery_job(job_id: str) -> dict[str, Any]:
+    """Read durable integrity-check status; a succeeded job can report an invalid chain."""
+    return _client().get_job(job_id)
 
 
 def main() -> None:

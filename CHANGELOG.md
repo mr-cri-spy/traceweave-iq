@@ -1,6 +1,12 @@
 # Changelog
 
 ## 0.1.0 — developer preview
+## 0.3.0 — developer preview
+
+- Added request budgets, credential rotation and pinned OIDC viewer authentication.
+- Added durable read-only integrity recovery jobs and structured choice conflicts.
+- Added a network-disabled public sample builder and release-candidate workflow.
+
 
 - Tenant-scoped task API and ordered event history.
 - Versioned event envelope and first-class evidence references.

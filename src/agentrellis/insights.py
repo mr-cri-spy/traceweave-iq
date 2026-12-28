@@ -73,6 +73,7 @@ def warnings_for(streams, topic):
 
 def conflicts(streams, topic):
     decisions = {}
+    structured = {}
     claims = []
     for events in streams:
         active = set()
@@ -82,13 +83,31 @@ def conflicts(streams, topic):
             kind = e.payload["kind"]
             if kind == "decision":
                 decisions[(e.task_id, e.actor_id)] = e.payload["text"].strip()
+                if e.payload.get("decision_key"):
+                    key = e.payload["decision_key"]
+                    structured[(e.task_id, e.actor_id, key)] = {
+                        "task_id": e.task_id,
+                        "agent": e.actor_id,
+                        "sequence": e.sequence,
+                        "choice": e.payload["choice"],
+                        "text": e.payload["text"],
+                    }
             elif kind == "claim":
                 active.add(e.actor_id)
             elif kind == "release":
                 active.discard(e.actor_id)
         if events[-1].event_type not in ("task.cancelled", "task.failed", "outcome.verified"):
             claims.extend({"task_id": events[-1].task_id, "agent": a} for a in sorted(active))
+    by_key = defaultdict(list)
+    for (_, _, key), decision in structured.items():
+        by_key[key].append(decision)
+    contradictory = [
+        {"decision_key": key, "choices": sorted({d["choice"] for d in group}), "sources": group}
+        for key, group in sorted(by_key.items())
+        if len({d["choice"] for d in group}) > 1
+    ]
     return {
+        "structured_conflicts": contradictory,
         "overlap": len(claims) > 1,
         "claims": claims,
         "different_decisions": len(set(decisions.values())) > 1,

@@ -44,6 +44,17 @@ class MemoryNote(StrictModel):
     topic: str = Field(pattern=r"^[a-z0-9][a-z0-9._/-]{0,119}$")
     text: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
+    decision_key: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._/-]{0,119}$")
+    choice: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._/-]{0,119}$")
+
+    @model_validator(mode="after")
+    def decision_fields(self):
+        if (self.decision_key is None) != (self.choice is None):
+            raise ValueError("decision_key and choice must be supplied together")
+        if self.decision_key is not None and self.kind != "decision":
+            raise ValueError("Structured choices are only valid for decisions")
+        return self
+
 
 class EventCreate(StrictModel):
     schema_version: Literal["v1"] = "v1"
