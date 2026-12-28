@@ -18,6 +18,7 @@ from .otlp import translate_otlp_traces
 from .a2a import translate_a2a_task_update
 from .rooms import router as room_router
 from .plans import router as plan_router
+from .jobs import router as jobs_router
 from .dashboard import router as dashboard_router
 from .audit import router as audit_router, record_audit
 
@@ -102,6 +103,7 @@ app.include_router(audit_router)
 app.include_router(dashboard_router)
 app.include_router(room_router)
 app.include_router(plan_router)
+app.include_router(jobs_router)
 
 
 @app.post("/v1/admin/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["identity"])
@@ -163,6 +165,48 @@ def list_api_keys(
         .order_by(ApiCredential.created_at.desc())
     ).all()
     return credentials
+
+
+@app.post("/v1/admin/api-keys/{key_id}/rotate", response_model=ApiKeyCreated, tags=["identity"])
+def rotate_api_key(
+    key_id: str,
+    tenant_id: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Replace a live database-backed credential's secret without expanding access."""
+    from sqlalchemy import update
+
+    organization = db.scalar(select(Organization).where(Organization.tenant_id == tenant_id))
+    tenant_ids = [tenant_id]
+    if organization is not None:
+        tenant_ids.extend(db.scalars(select(Workspace.tenant_id).where(
+            Workspace.organization_id == organization.id
+        )).all())
+    credential = db.scalar(select(ApiCredential).where(
+        ApiCredential.id == key_id, ApiCredential.tenant_id.in_(tenant_ids)
+    ))
+    if credential is None:
+        raise HTTPException(404, "API key not found")
+    now = datetime.now(timezone.utc)
+    expires = credential.expires_at
+    if expires and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if credential.revoked_at is not None or (expires is not None and expires <= now):
+        raise HTTPException(409, "Credential is no longer active")
+    token = "at_" + secrets.token_urlsafe(32)
+    result = db.execute(update(ApiCredential).where(
+        ApiCredential.id == key_id, ApiCredential.token_hash == credential.token_hash,
+        ApiCredential.revoked_at.is_(None),
+    ).values(token_hash=hashlib.sha256(token.encode("utf-8")).hexdigest()))
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Credential changed concurrently")
+    record_audit(db, tenant_id, "api_key.rotated", "api_credential", key_id,
+                 credential.workspace_id, {"role": credential.role})
+    db.commit()
+    return {"id":credential.id, "name":credential.name, "role":credential.role,
+            "workspace_id":credential.workspace_id, "token":token,
+            "expires_at":credential.expires_at, "created_at":credential.created_at}
 
 
 @app.delete("/v1/admin/api-keys/{key_id}", tags=["identity"])

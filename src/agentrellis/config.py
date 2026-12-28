@@ -12,6 +12,7 @@ class Settings:
     verifier_keys: dict[str, str]
     admin_keys: dict[str, str]
     demo_mode: bool = False
+    requests_per_minute: int = 0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -53,10 +54,14 @@ class Settings:
         all_tokens = set(parsed) | set(verifier_keys) | set(admin_keys)
         if len(all_tokens) != len(parsed) + len(verifier_keys) + len(admin_keys):
             raise RuntimeError("API, verifier, and admin credentials must all be distinct")
+        budget = int(os.getenv("AGENTRELLIS_REQUESTS_PER_MINUTE", "0"))
+        if not 0 <= budget <= 100000:
+            raise RuntimeError("AGENTRELLIS_REQUESTS_PER_MINUTE must be between 0 and 100000")
         return cls(
             database_url=os.getenv("DATABASE_URL", "sqlite:///./agentrellis.db"),
             api_keys=parsed,
             verifier_keys=verifier_keys,
             admin_keys=admin_keys,
+            requests_per_minute=budget,
             demo_mode=os.getenv("AGENTRELLIS_DEMO_MODE", "false").lower() == "true",
         )

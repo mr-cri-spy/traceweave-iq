@@ -142,3 +142,47 @@ The task replay dialog also displays the current governed plan if one exists,
 including the approval state, acceptance conditions and digest. This section
 shows the current record independently of the historical replay slider. It is
 read-only; review and approve using the separate administrator endpoint.
+
+## Governance in 0.3
+
+Set AGENTRELLIS_REQUESTS_PER_MINUTE to a positive integer to enable a
+database-backed fixed-minute request budget (zero disables). Workspace credentials
+share the same counter; admin credentials use a separate counter. A 429 response
+includes Retry-After. This counts authenticated requests, including requests that
+subsequently fail authorization or validation when they reach the dependency.
+It is not an edge DDoS control, storage quota or rolling-window limiter.
+Use an upstream proxy limiter and deployment capacity limits in production.
+
+POST /v1/admin/api-keys/{key_id}/rotate with the appropriate bootstrap admin
+credential to replace an active stored key. The response contains the new secret
+once. Role, workspace and expiration remain unchanged. Old secrets are invalid
+for subsequent authentication; already-authorized requests can finish.
+Bootstrap key rotation is performed by the deployment operator.
+
+For optional enterprise viewer tokens, supply AGENTRELLIS_OIDC_ISSUER,
+AGENTRELLIS_OIDC_AUDIENCE, AGENTRELLIS_OIDC_KEY_FILE (pinned RSA public PEM,
+at least 2048 bits) and AGENTRELLIS_OIDC_VIEWERS (JSON mapping issuer subject
+to the public workspace UUID). Only signed RS256 access tokens of type at+jwt
+with the configured issuer, audience and registered subject are accepted.
+Token role claims never grant authority. Rotate the public key via deployment
+configuration; multi-key JWKS discovery, browser login and SSO-provider acceptance
+must be separately implemented and tested. Remove a mapping to revoke access.
+
+For structured decisions, include decision_key and choice in memory.recorded
+decision notes. For example decision_key storage.engine, choice postgres.
+The conflicts endpoint reports distinct canonical choices for the same key and
+includes source task, actor and sequence. Text differences remain advisory.
+Agents and operators must agree on the canonical vocabulary; this is not
+unrestricted natural-language contradiction detection.
+
+## Durable integrity work
+
+With the API and database running, start agentrellis-worker (included as a service
+in Docker Compose). Queue using POST /v1/room/jobs with task_id and request_id.
+Identical request IDs within a room return the existing job. Read status using
+GET /v1/room/jobs/{job_id} and use MCP queue_integrity_check/get_recovery_job.
+A job rechecks the stored chain; it can succeed with valid=false if tampering is
+detected. The worker never emits outcome.verified, runs agent-supplied commands,
+or replays external actions. Expired leases can be reclaimed after 60 seconds,
+with at most three attempts and a bounded backoff. Use a managed process
+supervisor and monitor the queue; only safe read-only work is currently supported.

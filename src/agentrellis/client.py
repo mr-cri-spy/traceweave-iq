@@ -110,3 +110,10 @@ class AgenTrellisClient:
 
     def get_plan(self, task_id: str) -> dict:
         return self._request("GET", f"/v1/room/plans/{uuid.UUID(task_id)}")
+
+    def submit_integrity_job(self, task_id: str, request_id: str) -> dict:
+        return self._request("POST", "/v1/room/jobs", {"task_id": str(uuid.UUID(task_id)),
+                                                        "request_id": request_id})
+
+    def get_job(self, job_id: str) -> dict:
+        return self._request("GET", f"/v1/room/jobs/{uuid.UUID(job_id)}")
