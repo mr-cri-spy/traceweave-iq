@@ -10,7 +10,10 @@
 - PostgreSQL deployment template, Alembic migration and Docker Compose.
 - Standard-library Python client and integration guidance.
 
-## Unreleased — AgenTrellis integration milestone
+## 0.2.0 — developer preview
+
+- Added viewer-only keys and typed plan proposals with digest-bound administrator approval.
+- Fixed recovery invocation event identity and container migration packaging.
 
 - Added authenticated OTLP/HTTP JSON trace ingestion with tenant/task checks and atomic batch commits.
 - Added authenticated A2A task-update ingestion for correlated Task and TaskStatusUpdateEvent-like payloads.

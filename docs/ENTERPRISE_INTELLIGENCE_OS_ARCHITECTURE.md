@@ -3,7 +3,6 @@
 Status: proposed architecture baseline (2026-12-18)
 Working product name: JEV Genesis Enterprise Intelligence OS
 Core repository: AgenTrellis IQ (this repository)
-Related domain demonstrator: DragData (IRS/tax ontology and evidence lineage)
 
 ## 1. Product thesis
 
@@ -18,22 +17,12 @@ Do not claim superiority to Palantir without comparative benchmarks and customer
 ### AgenTrellis IQ (this repository)
 Preserve its existing cross-runtime task ledger, tenant-scoped event history, hash-chain integrity checks, evidence references, separate verifier authority, workspace scoping, and agent handoff model. Extend it into the execution and audit control plane; do not discard the MVP or misrepresent its current preview status as production-certified.
 
-### DragData (separate repository)
-Preserve as the first domain-specific vertical and validation case: IRS source authority, tax-year-aware ontology, bitemporal facts and rules, hybrid retrieval, deterministic calculations, evidence lineage, and synthetic W-2-to-Form-1040 walkthrough. It is not a complete or filing-ready tax engine. Do not move private taxpayer records into the public platform.
-
 ## 3. Customer problem statement to validate
 
-The initial customer context is Nagesh Pabbisetty's IRS.gov ontology and agent workflow. The concrete requirements discussed are:
-- Explain the ontology, syntax, semantics, and how authoritative IRS material becomes governed machine-readable concepts.
-- Connect source/account inputs to destination/account tax forms with field-level dependencies and traceability.
-- Handle tax-year and source-version changes without silently applying current rules to prior years.
-- Combine hybrid retrieval with structured graph reasoning.
-- Keep authoritative calculations deterministic and reproducible; LLMs may extract, classify, explain, and propose, but must not invent tax rules or perform authoritative arithmetic.
-- Show source citations, provenance, lineage, confidence/review status, and missing/conflicting evidence.
-- Compare the architecture honestly with Microsoft Fabric IQ and Palantir Foundry.
-- Support cross-model review and a reproducible live demonstration.
-
-These are the known project requirements, not proof that all IRS or Nagesh acceptance criteria have been met. Obtain a written acceptance checklist and validate every workflow with the client.
+IQ focuses on independent agent teams working across models, runtimes and data sources.
+Validate the need for isolated project context, handoffs, traceable decisions, reliable
+tool execution, evidence-based outcomes and safe operator controls using synthetic
+software delivery workflows. Customer-specific domain demonstrators are separate projects.
 
 ## 4. Competitive differentiation hypotheses
 
@@ -126,7 +115,7 @@ No production launch until all applicable gates pass:
 
 ### Phase 0 — Evidence and scope
 - Capture written client pain points, user roles, data sources, workflow, success metrics, security requirements, and acceptance criteria.
-- Map the IRS demonstration scope precisely; list exclusions and unresolved tax rules.
+- Map the selected non-sensitive demonstration scope and list exclusions.
 - Produce a competitor matrix based on verified capabilities, not marketing claims.
 
 ### Phase 1 — Goal compiler vertical slice
@@ -149,12 +138,10 @@ No production launch until all applicable gates pass:
 - Add approvals, idempotency, retry/cancel, compensation, and independent verification.
 - Show reported vs verified outcomes in dashboard.
 
-### Phase 4 — IRS/Nagesh pilot
-- Rehearse the exact agreed IRS workflow using synthetic or properly authorized data.
-- Verify every field mapping and tax rule against authoritative IRS sources.
-- Obtain qualified tax-domain review; do not file returns or claim complete coverage.
-- Run independent Claude/Copilot/Gemini review and resolve disagreements with source evidence.
-- Demonstrate source -> ontology -> calculation -> Form 1040 field -> reviewer evidence.
+### Phase 4 — Cross-runtime pilot
+- Rehearse a software delivery workflow with two independent MCP clients.
+- Trace inputs, decisions, tool outcomes, evidence and verifier results.
+- Measure completion time and handoff quality against the existing workflow.
 
 ### Phase 5 — Production deployment
 - Complete security, privacy, reliability, legal/licensing, cost, and customer acceptance gates.
@@ -182,7 +169,7 @@ The first credible release is not "Palantir replacement for every enterprise." I
 - deterministic rule/action services;
 - approval and audit trail;
 - independent outcome verification;
-- one working IRS ontology demonstration;
+- one working cross-runtime demonstration;
 - reproducible deployment and security evidence.
 
 Success is measured by a real customer completing one agreed workflow faster, with better traceability and no loss of control—not by feature count.

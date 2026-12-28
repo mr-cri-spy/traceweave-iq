@@ -70,7 +70,15 @@ class AgenTrellisClient:
         return self._request("GET", f"/v1/tasks/{task_id}")
 
     def get_events(self, task_id: str) -> list:
-        return self._request("GET", f"/v1/tasks/{task_id}/events")
+        events = []
+        while True:
+            after = events[-1]["sequence"] if events else 0
+            page = self._request("GET", f"/v1/tasks/{task_id}/events?limit=1000&after={after}")
+            events.extend(page)
+            if len(events) > 5000:
+                raise AgenTrellisError(422, "Task history exceeds the 5000-event capsule limit")
+            if len(page) < 1000:
+                return events
 
     def verify_integrity(self, task_id: str) -> dict:
         return self._request("GET", f"/v1/tasks/{task_id}/integrity")
@@ -96,3 +104,9 @@ class AgenTrellisClient:
     def replay(self, task_id: str, through: int | None = None) -> dict:
         path = f"/v1/room/replay/{uuid.UUID(task_id)}"
         return self._request("GET", path if through is None else f"{path}?through={int(through)}")
+
+    def propose_plan(self, task_id: str, plan: dict) -> dict:
+        return self._request("POST", f"/v1/room/plans/{uuid.UUID(task_id)}", plan)
+
+    def get_plan(self, task_id: str) -> dict:
+        return self._request("GET", f"/v1/room/plans/{uuid.UUID(task_id)}")

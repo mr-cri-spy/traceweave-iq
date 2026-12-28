@@ -8,7 +8,7 @@ AgenTrellis is self-hostable. The repository currently contains a FastAPI contai
 
 1. Copy .env.example to .env.
 2. Generate independent high-entropy bootstrap tokens for normal tenant operations, verifier operations and tenant administration. Map them to tenant IDs in AGENTRELLIS_API_KEYS, AGENTRELLIS_VERIFIER_KEYS and AGENTRELLIS_ADMIN_KEYS. Keep admin tokens offline or in a secret manager; they can issue and revoke tenant keys.
-3. Use the admin-only /v1/admin/api-keys endpoints to issue database-backed keys with explicit API/verifier roles and optional expiry. Copy the secret at creation time; it cannot be retrieved later.
+3. Use the admin-only /v1/admin/api-keys endpoints to issue database-backed keys with explicit API/verifier/viewer roles and optional expiry. Copy the secret at creation time; it cannot be retrieved later.
 4. Set a strong POSTGRES_PASSWORD.
 5. Run docker compose up --build -d.
 6. Check GET /health/ready and inspect GET /docs.

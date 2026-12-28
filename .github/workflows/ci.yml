@@ -47,6 +47,12 @@ jobs:
           .wheel-venv/bin/python -m pip install dist/*.whl
           .wheel-venv/bin/python -m pip install httpx2
           .wheel-venv/bin/python -c "from fastapi.testclient import TestClient; from agentrellis.main import app; client = TestClient(app); response = client.get('/health/live'); assert response.status_code == 200, response.text; assert response.json()['service'] == 'agentrellis-iq'; print(response.json())"
+      - name: Retain tested wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentrellis-wheel-py${{ matrix.python-version }}
+          path: dist/*.whl
+          if-no-files-found: error
 
   postgres-integration:
     runs-on: ubuntu-latest
@@ -211,3 +217,28 @@ jobs:
               "integrity": final_integrity.json(),
           })
           PY
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and start container
+        run: |
+          docker build -t iq-ci .
+          docker run -d --name iq-ci -p 127.0.0.1:18000:8000 iq-ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health/ready; then
+              curl -fsS http://127.0.0.1:18000/dashboard -o /tmp/iq-dashboard.html
+              grep -q 'AgenTrellis IQ' /tmp/iq-dashboard.html
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs iq-ci
+          exit 1
+      - name: Stop container
+        if: always()
+        run: docker rm -f iq-ci || true

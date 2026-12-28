@@ -48,7 +48,7 @@ class MemoryNote(StrictModel):
 class EventCreate(StrictModel):
     schema_version: Literal["v1"] = "v1"
     event_type: Literal[
-        "memory.recorded", "task.created", "agent.started", "agent.handoff", "tool.started", "tool.succeeded",
+        "plan.proposed", "plan.approved", "memory.recorded", "task.created", "agent.started", "agent.handoff", "tool.started", "tool.succeeded",
         "tool.failed", "artifact.created", "approval.requested", "approval.granted",
         "outcome.reported", "outcome.verified", "task.failed", "task.cancelled",
     ]
@@ -114,7 +114,7 @@ class IntegrityRead(StrictModel):
 
 class ApiKeyCreate(StrictModel):
     name: str = Field(min_length=1, max_length=120)
-    role: Literal["api", "verifier"] = "api"
+    role: Literal["api", "verifier", "viewer"] = "api"
     workspace_id: str | None = None
     expires_at: datetime | None = None
 
@@ -133,7 +133,7 @@ class ApiKeyCreate(StrictModel):
 class ApiKeyCreated(StrictModel):
     id: str
     name: str
-    role: Literal["api", "verifier"]
+    role: Literal["api", "verifier", "viewer"]
     workspace_id: str | None
     token: str
     expires_at: datetime | None
@@ -143,7 +143,7 @@ class ApiKeyCreated(StrictModel):
 class ApiKeyRead(StrictModel):
     id: str
     name: str
-    role: Literal["api", "verifier"]
+    role: Literal["api", "verifier", "viewer"]
     workspace_id: str | None
     expires_at: datetime | None
     revoked_at: datetime | None

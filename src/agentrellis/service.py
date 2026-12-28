@@ -65,16 +65,18 @@ def get_task(db: Session, tenant_id: str, task_id: str) -> Task | None:
     return db.scalar(select(Task).where(Task.id == task_id, Task.tenant_id == tenant_id))
 
 
-def append_event(db: Session, tenant_id: str, task: Task, data: EventCreate) -> tuple[TaskEvent, bool]:
+def append_event(db: Session, tenant_id: str, task: Task, data: EventCreate, *, governed: bool = False) -> tuple[TaskEvent, bool]:
     # Serialize writers for this task on databases that support row locks.
     # This keeps sequence allocation and previous-hash selection in one order.
     locked_task = db.scalar(
-        select(Task).where(Task.id == task.id, Task.tenant_id == tenant_id).with_for_update()
+        select(Task).where(Task.id == task.id, Task.tenant_id == tenant_id).with_for_update().execution_options(populate_existing=True)
     )
     if locked_task is None:
         raise ValueError("Task not found")
 
     task = locked_task
+    if data.event_type in {"plan.proposed", "plan.approved"} and not governed:
+        raise ValueError("Use the dedicated plan endpoints")
     if data.event_type == "memory.recorded" and db.scalar(
         select(Workspace.id).where(Workspace.tenant_id == tenant_id, Workspace.project_goal.is_not(None))
     ) is None:
@@ -94,6 +96,24 @@ def append_event(db: Session, tenant_id: str, task: Task, data: EventCreate) -> 
         raise ValueError(f"Task is already {task.status}; terminal tasks cannot accept new events")
 
     sequence = db.scalar(select(func.max(TaskEvent.sequence)).where(TaskEvent.task_id == task.id)) or 0
+    proposal = db.scalar(select(TaskEvent).where(
+        TaskEvent.task_id == task.id, TaskEvent.event_type == "plan.proposed"
+    ))
+    approval = db.scalar(select(TaskEvent).where(
+        TaskEvent.task_id == task.id, TaskEvent.event_type == "plan.approved"
+    ))
+    if data.event_type == "plan.proposed":
+        if task.status != "pending" or proposal is not None:
+            raise ValueError("Plan requires a new pending task")
+        if sequence != 1:
+            raise ValueError("Plan must precede all other task activity")
+    elif data.event_type == "plan.approved":
+        if proposal is None or approval is not None or data.payload.get("plan_hash") != proposal.payload["plan_hash"]:
+            raise ValueError("No pending plan matches the supplied hash")
+    elif proposal is not None and approval is None:
+        if data.event_type not in {"task.cancelled", "task.failed"}:
+            raise ValueError("Plan approval required before work can be recorded")
+
     previous = db.scalar(select(TaskEvent.event_hash).where(
         TaskEvent.task_id == task.id
     ).order_by(TaskEvent.sequence.desc()).limit(1)) or GENESIS_HASH
@@ -179,9 +199,9 @@ def transition(status: str, event_type: str) -> str:
     next_status = status
     if event_type in {"agent.started", "tool.started"}:
         next_status = "running"
-    elif event_type == "approval.requested":
+    elif event_type in {"approval.requested", "plan.proposed"}:
         next_status = "waiting_approval"
-    elif event_type in {"approval.granted", "tool.succeeded", "artifact.created", "agent.handoff"}:
+    elif event_type in {"plan.approved", "approval.granted", "tool.succeeded", "artifact.created", "agent.handoff"}:
         next_status = "running"
     elif event_type == "outcome.verified":
         next_status = "completed"
